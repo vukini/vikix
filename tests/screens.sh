@@ -106,7 +106,15 @@ check "Super+Ctrl+p should be the screens menu" grep -q ':run "vikix-screens-pic
 check "and the laptop's display key" grep -q ':run "vikix-screens-pick" :key "XF86Display"' "$here/config/stumpwm/vikix/registry.lisp"
 # The wallpaper is painted at the root window's size, so a screen that joins
 # would stay black: the head refresh paints it again.
-check "a change of screens should paint the wallpaper again" grep -A9 '^(defun vikix-screens-refresh' "$here/config/stumpwm/vikix/commands.lisp" | grep -q '(run-shell-command "vikix-wallpaper")'
+check "a change of screens should paint the wallpaper again" grep -A24 '^(defun vikix-screens-refresh' "$here/config/stumpwm/vikix/commands.lisp" | grep -q '(run-shell-command "vikix-wallpaper")'
+# StumpWM writes the new heads before it gives each workspace a frame for
+# them, so one that fails halfway leaves the rest short, and every change
+# after fails there (2026-11-04): the workspaces are mended before a change,
+# and a change that failed is tried once more, mended again, and written down.
+check "the workspaces should be mended before a change" grep -A24 '^(defun vikix-screens-refresh' "$here/config/stumpwm/vikix/commands.lisp" | grep -q '(mended (vikix-screens-mend screen))'
+check "a change that failed should be tried once more" test "$(grep -A24 '^(defun vikix-screens-refresh' "$here/config/stumpwm/vikix/commands.lisp" | grep -c '(head-force-refresh screen new)')" = 2
+check "and written down" grep -A24 '^(defun vikix-screens-refresh' "$here/config/stumpwm/vikix/commands.lisp" | grep -q 'vikix-screens-report'
+check "the mend itself is tried in a real StumpWM (tests/screens-mend.sh)" test -x "$here/tests/screens-mend.sh"
 
-[ "$fail" = 0 ] && echo "screens: a new screen extended at its best fast mode and saved, a saved one left to autorandr, unplugged back to the laptop, mirror, one only, the hook, the keys and the wallpaper painted again"
+[ "$fail" = 0 ] && echo "screens: a new screen extended at its best fast mode and saved, a saved one left to autorandr, unplugged back to the laptop, mirror, one only, the hook, the keys, the wallpaper painted again and the workspaces mended"
 exit "$fail"

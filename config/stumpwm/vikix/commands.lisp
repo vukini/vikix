@@ -313,21 +313,123 @@ the same monitors are plugged in again. Use \"default\" for the usual one."
 ;;; on the root window at the size it had, so a screen that joins is black
 ;;; until it is painted again (a TV on 2026-10-19 looked dead for it):
 ;;; every change paints it anew, across all of them.
+;;;
+;;; StumpWM writes the screen's new list of heads before it gives each
+;;; group a frame for a head that came (add-head), and takes each group's
+;;; frames before it drops one that went (remove-head): a group that fails
+;;; halfway leaves the groups after it with one frame tree too few for the
+;;; heads the screen says it has, and every change from then on fails at
+;;; the first such group, before the heads are moved, so the desktop never
+;;; follows the screens again (2026-11-04: a TV plugged in, every workspace
+;;; with a tree for one of two heads, the windows off the laptop's screen,
+;;; and the error only flashed on screen). So the groups are mended before
+;;; each change and once more after one that failed, which is then tried
+;;; again; what failed is written down (an error file, and vikix why says
+;;; the screens changed).
+
+(defun vikix-heads-alike-p (a b)
+  "The head lists A and B: the same heads, at the same places and sizes."
+  (and (= (length a) (length b))
+       (every (lambda (x y)
+                (and (= (head-number x) (head-number y))
+                     (= (head-x x) (head-x y))
+                     (= (head-y x) (head-y y))
+                     (= (head-width x) (head-width y))
+                     (= (head-height x) (head-height y))))
+              a b)))
+
+(defun vikix-heads-said (heads)
+  "HEADS in a few words: 2560x1600 at 3840,0; 3840x2160 at 0,0."
+  (format nil "~{~a~^; ~}"
+          (mapcar (lambda (h) (format nil "~ax~a at ~a,~a"
+                                      (head-width h) (head-height h) (head-x h) (head-y h)))
+                  heads)))
+
+(defun vikix-screens-mend (screen)
+  "Every tile group of SCREEN with one frame tree per head, as StumpWM
+expects: a group short of one (a change that failed halfway) gets a frame
+for each head it lacks; one with too many keeps its windows, in its first
+frame, and loses the extras. The names of the groups mended."
+  (let* ((heads (screen-heads screen))
+         (n (length heads))
+         (mended '()))
+    (dolist (group (screen-groups screen))
+      (when (typep group 'tile-group)
+        (let ((tree (tile-group-frame-tree group)))
+          (handler-case
+              (flet ((current-frame-live ()
+                       ;; A current frame that is gone with its tree would
+                       ;; be used again: the first that is there instead.
+                       (unless (member (tile-group-current-frame group) (group-frames group))
+                         (setf (tile-group-current-frame group) (first (group-frames group))
+                               (tile-group-last-frame group) nil))))
+                (cond ((< (length tree) n)
+                       (dolist (head (nthcdr (length tree) heads))
+                         (group-add-head group head))
+                       (current-frame-live)
+                       (push (group-name group) mended))
+                      ((> (length tree) n)
+                       (let ((gone (tree-accum-fn (nthcdr n tree) 'nconc 'list)))
+                         (setf (tile-group-frame-tree group) (subseq tree 0 n))
+                         (current-frame-live)
+                         (let ((keep (first (group-frames group))))
+                           (dolist (window (group-windows group))
+                             (when (and (typep window 'tile-window)
+                                        (member (window-frame window) gone))
+                               (setf (window-frame window) keep)
+                               (unless (eq (frame-window keep) window)
+                                 (pull-window window keep nil))))))
+                       (push (group-name group) mended))))
+            (error (e)
+              (vikix-why-note :screens (group-name group)
+                              :what "The screens changed, and a workspace couldn't be mended"
+                              :does (format nil "~a: ~a" (group-name group) (vikix-one-line e))
+                              :from "vikix-screens-mend, commands.lisp"))))))
+    (nreverse mended)))
+
+(defun vikix-screens-report (condition where)
+  "CONDITION written down: an error file with the backtrace, as the desktop's
+other errors are, and a line for vikix why. Called where it was signalled,
+before the stack is gone."
+  (vikix-error-report condition where
+                      (ignore-errors
+                       (with-output-to-string (out)
+                         (sb-debug:print-backtrace :stream out :count 30))))
+  (vikix-why-note :screens :failed
+                  :what "The screens changed, and it failed"
+                  :does (format nil "~a: ~a" where (vikix-one-line condition))
+                  :from "RANDR, commands.lisp"))
 
 (defun vikix-screens-refresh ()
-  "The screens (heads) as X has them now, when they changed."
+  "The screens (heads) as X has them now, when they changed: the groups
+mended first, and the change tried once more, mended again, when it fails
+halfway. True when something changed."
   (let* ((screen (current-screen))
          (new (make-screen-heads screen (screen-root screen))))
-    (when (and new (not (equalp new (screen-heads screen))))
-      (head-force-refresh screen new)
-      (update-mode-lines screen)
-      (run-shell-command "vikix-wallpaper")
+    (when (and new (not (vikix-heads-alike-p new (screen-heads screen))))
+      (let ((was (vikix-heads-said (screen-heads screen)))
+            (mended (vikix-screens-mend screen)))
+        (handler-case
+            (handler-bind ((error (lambda (e) (vikix-screens-report e "as the screens changed (the first try)"))))
+              (head-force-refresh screen new))
+          (error ()
+            (setf mended (append mended (vikix-screens-mend screen)))
+            (head-force-refresh screen new)))
+        (update-mode-lines screen)
+        (run-shell-command "vikix-wallpaper")
+        (vikix-why-note :screens :changed
+                        :what "The screens changed"
+                        :does (format nil "to ~a (from ~a)~@[; workspaces mended: ~{~a~^, ~}~]"
+                                      (vikix-heads-said (screen-heads screen)) was mended)
+                        :from "RANDR, commands.lisp"))
       t)))
 
 (setf (gethash :rr-screen-change-notify *event-fn-table*)
       (lambda (&rest slots &key &allow-other-keys)
         (declare (ignore slots))
-        (handler-case (vikix-screens-refresh)
+        (handler-case
+            (handler-bind ((error (lambda (e) (vikix-screens-report e "as the screens changed (the second try)"))))
+              (vikix-screens-refresh))
           (error (e) (message "^1Vikix: the screens changed, and:^n ~a" e)))))
 
 (dolist (screen *screen-list*)
