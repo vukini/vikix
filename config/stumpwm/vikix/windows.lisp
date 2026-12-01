@@ -869,17 +869,37 @@ workspace made tiles and a strip again left them all afloat.)"
            (typep win 'float-window)
            (not (vikix-strip-column-p win)))))
 
+;; StumpWM reads a new window's size from the X server, then tiles it, and
+;; the size is gone. The hints keep it for most programs, but not for all:
+;; Firefox's popup windows (an extension's own window, the Bitwarden one)
+;; write only a smallest size there, 114 by 114, and say the size they want
+;; in the window they make. So that size is noted while it can still be
+;; read: where StumpWM asks which workspace the window goes to, which is
+;; before it gets a frame.
+(defun vikix-note-made-size (original screen window)
+  (ignore-errors
+   (unless *processing-existing-windows*     ; already tiled once: not its own
+     (setf (gethash :vikix-made-size (window-plist window))
+           (cons (window-width window) (window-height window)))))
+  (funcall original screen window))
+
+(sb-int:unencapsulate 'get-window-placement 'vikix-made-size)
+(sb-int:encapsulate 'get-window-placement 'vikix-made-size 'vikix-note-made-size)
+
 (defun vikix-dialog-size (win head)
   "The size a dialog asked for. Tiled first, it was stretched to its frame
 and its own size is lost; but WM_NORMAL_HINTS keeps what it asked for. First
 the size it was made with (the hints' width and height, which Qt and most
 toolkits write: Anki's first box asked for 800 by 600 and was given its
-smallest, 204 by 300, 2026-10-20), else its smallest size, what GTK dialogs
-are drawn at; without either, a modest box. Never under its smallest, never
+smallest, 204 by 300, 2026-10-20), else the size its window had as it
+arrived (Firefox's popups, whose hints hold a smallest size only: the
+Bitwarden extension's window opened 114 high, 2026-12-01), else its
+smallest size; without any, a modest box. Never under its smallest, never
 past the screen."
   (let* ((hints (window-normal-hints win))
-         (own-w (and hints (xlib:wm-size-hints-width hints)))
-         (own-h (and hints (xlib:wm-size-hints-height hints)))
+         (made (ignore-errors (gethash :vikix-made-size (window-plist win))))
+         (own-w (or (and hints (xlib:wm-size-hints-width hints)) (car made)))
+         (own-h (or (and hints (xlib:wm-size-hints-height hints)) (cdr made)))
          (min-w (and hints (xlib:wm-size-hints-min-width hints)))
          (min-h (and hints (xlib:wm-size-hints-min-height hints))))
     (flet ((asked (own least usual room)

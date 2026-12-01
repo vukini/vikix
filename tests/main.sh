@@ -99,6 +99,20 @@ read -r dw dh hw hh <<<"$(ask '(let* ((w (find-if (function float-window-p) (gro
 check "the dialog asked for a size in its hints: ${hw:-none}x${hh:-none}" test "${hw:-0}" -gt 50
 check "and is given that size, not its smallest: ${dw}x${dh} for ${hw}x${hh}" test "$dw $dh" = "$hw $hh"
 
+# A window whose hints name no size of its own (Firefox's popup windows
+# write a smallest size only: the Bitwarden extension's opened 114 high,
+# 2026-12-01) gets the size its window had as it arrived, noted before
+# StumpWM gave it a frame. The same dialog stands in, its hints taken away
+# (xprop can't write a smallest size alone): without the note it would be
+# the modest box, 480 by 240.
+dlg='(find-if (function float-window-p) (group-windows (current-group)))'
+made=$(ask "(let ((m (gethash :vikix-made-size (window-plist $dlg)))) (format t \"~a ~a\" (car m) (cdr m)))")
+check "the size a window arrives with is noted before it is tiled: ${made:-none} for $hw $hh" test "$made" = "$hw $hh"
+xprop -id "$(ask "(princ (window-id $dlg))")" -remove WM_NORMAL_HINTS 2>/dev/null
+check "its hints are gone" settled "(princ (null (window-normal-hints $dlg)))" T
+check "and it is still given the size it arrived with" test \
+  "$(ask "(let ((w $dlg)) (princ (multiple-value-list (vikix-dialog-size w (window-head w)))))")" = "($hw $hh)"
+
 before=$(state)
 key super+2; key super+1
 # The frames, not the focus: back on the workspace, focus follows the mouse.
