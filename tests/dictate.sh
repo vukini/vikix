@@ -71,6 +71,16 @@ printf 'RIFF' > "\$last"
 trap 'exit 0' INT TERM
 while :; do sleep 0.1; done
 EOF
+# timeout: the recorder itself, with no limit. The machine's own differs between
+# systems: on GitHub's Ubuntu 26.04 (Rust coreutils) this test ended with no word
+# at the first recording, from 2026-11-16 on. INT is set back to its default, as
+# timeout does, or a background job's recorder couldn't be stopped with it.
+cat > "$t/bin/timeout" <<'EOF'
+#!/usr/bin/env python3
+import os, signal, sys
+signal.signal(signal.SIGINT, signal.SIG_DFL)
+os.execvp(sys.argv[2], sys.argv[2:])
+EOF
 # xdotool: the focused window is $t/window's; typing is written down.
 echo 42 > "$t/window"
 cat > "$t/bin/xdotool" <<EOF
