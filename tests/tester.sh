@@ -116,7 +116,10 @@ check "a tester at work on the desk refuses a second: $out" grep -q "book-a: a t
 rm -f "$HOME/.local/state/vikix/office/tests/$id_a.running"
 
 # --- Every desk in review: a batch of the disjoint, the overlapping alone ---------------------
-for d in a b c; do VIKIX_TESTER=0 agents handoff set --desk "$d" --task "Chapter $d" --status review >/dev/null; done
+# A second apart: the batch takes the desks in the order they went to review, a record's
+# time is in whole seconds, and two of the same second come in the folder's own order
+# (on GitHub: b and c batched, a alone, now and then).
+for d in a b c; do VIKIX_TESTER=0 agents handoff set --desk "$d" --task "Chapter $d" --status review >/dev/null; sleep 1.1; done
 : > "$t/calls"
 out=$(agents test --all)
 check "the two that changed no file in common are tested together, the third alone: $(tr '\n' '|' <<<"$out")" \

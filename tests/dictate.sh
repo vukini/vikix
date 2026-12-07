@@ -25,6 +25,8 @@ export HOME="$t/home" VIKIX_STATE="$t/home/.local/state/vikix" XDG_RUNTIME_DIR="
 mkdir -p "$HOME" "$t/bin" "$t/run" "$VIKIX_STATE"; chmod 700 "$t/run"
 fail=0
 check() { "${@:2}" || { echo "FAIL: $1"; fail=1; }; }
+# Never a silent stop: set -e ending the test says where (on GitHub, 2026-11-16 on, it ended with no word).
+trap 'echo "FAIL: the test stopped at line $LINENO: $BASH_COMMAND (exit $?)"' ERR
 calls="$t/calls"; : > "$calls"
 d() { bash "$here/bin/vikix-dictate" "$@"; }
 pinned=$(sed -n 's/^WHISPER_COMMIT=//p' "$here/bin/vikix-dictate")
