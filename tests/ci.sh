@@ -24,7 +24,9 @@ trap 'rm -f "$out"' EXIT
 
 # A signal sent to the whole group by something a test started would end this
 # script too, with no word of why (tests/dictate.sh on GitHub, 2026-11-16 on).
-for sig in INT TERM HUP; do trap "echo 'tests/ci.sh: got $sig while $name ran'" "$sig"; done
+trap 'echo "tests/ci.sh: got INT while $name ran"' INT
+trap 'echo "tests/ci.sh: got TERM while $name ran"' TERM
+trap 'echo "tests/ci.sh: got HUP while $name ran"' HUP
 ./"$name".sh "$@" 2>&1 | tee "$out"
 status=${PIPESTATUS[0]}
 
