@@ -96,7 +96,9 @@ ensure_group() {
   # Ask the group database (id -nG USER), not this session's groups, which
   # only change at the next login: a second run in the same session would
   # otherwise add the user again.
-  if id -nG "$(id -un)" | tr ' ' '\n' | grep -qx "$group"; then
+  # grep reads to the end (no -q): leaving at the first match can end id or
+  # tr with a broken pipe, which pipefail takes for "not in the group".
+  if id -nG "$(id -un)" | tr ' ' '\n' | grep -x "$group" >/dev/null; then
     say "already in the $group group"
   else
     say "adding $(id -un) to the $group group$why; takes effect at next login"
