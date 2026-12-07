@@ -193,6 +193,8 @@ def go_folder(folder, by="user"):
                     pass
     elif there:
         one = len(there) == 1
+        # By pid: /proc comes in the folder's own order, which differs between machines.
+        there = sorted(there, key=lambda a: a["pid"])
         said += (f"; {', '.join(who(a) for a in there)} {'goes' if one else 'go'} on at {'its' if one else 'their'} next "
                  f"call, told {'it was' if one else 'they were'} paused and to carry on where {'it' if one else 'they'} "
                  f"{'was' if one else 'were'}")

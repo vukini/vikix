@@ -371,7 +371,7 @@ check "let go, the call before every tool goes through telling the agent it was 
   grep -q '"additionalContext": "Vikix office: your desk was paused by user at [0-9:]* and let go just now, after [0-9] s (vikix agents go, or the Office.s Go). This call, held meanwhile, goes through now: carry on from where you were, on the same task and plan; the pause changed nothing of yours. A note from the user, when there is one, follows.' <<<"$out"
 check "and the note left meanwhile follows it" grep -q 'follows.\\n\\nVikix office, notes for you at this desk (vikix agents tell): \[user, [0-9:]*\] the picker first, then"' <<<"$out"
 check "go says how long, and what its agent hears: $(cat "$t/go.out")" \
-  grep -q "book-a: let go, paused [0-9] s; claude 1007, claude 1001 go on at their next call, told they were paused and to carry on where they were" "$t/go.out"
+  grep -q "book-a: let go, paused [0-9] s; claude 1001, claude 1007 go on at their next call, told they were paused and to carry on where they were" "$t/go.out"
 # A desk with a real process standing in for its agent, alone there: a signal
 # goes by process descriptor to a pid the made-up /proc calls an agent, so a
 # made-up pid that is a real process's must never be at this desk.
