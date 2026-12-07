@@ -60,6 +60,11 @@ cat > "$t/bin/agent" <<'A'
 # An agent: notes where it was started and its words (the task is the last).
 printf '%s\t%s\n' "$PWD" "$*" >> "$AGENTS_LOG"
 A
+# Stand-ins for claude and codex: the plan's workers use them, and the
+# scheduler starts none for a provider that isn't installed; the machine's own
+# aren't there on GitHub's runner (2026-12-07: every run failed there). Never
+# started: the stand-in agent above is.
+for a in claude codex; do printf '#!/bin/sh\nexit 0\n' > "$t/bin/$a"; done
 chmod +x "$t"/bin/*
 export PATH="$t/bin:$PATH" NOTIFIED="$t/notified" AGENTS_LOG="$t/agents"
 fail=0

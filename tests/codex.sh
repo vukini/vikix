@@ -230,6 +230,10 @@ for a; do printf '[%s] ' "$a"; done > "$STARTED"; echo >> "$STARTED"
 env | grep '^VIKIX_AGENT' >> "$STARTED"
 EOF
 chmod +x "$HOME/.local/bin/codex"
+# A stand-in claude too: the checks that name it (--use claude --mode ...) need it
+# installed, and the machine's own isn't there on GitHub's runner (2026-12-07:
+# "claude isn't installed" failed this test on every run there). Never started.
+printf '#!/bin/sh\nexit 0\n' > "$HOME/.local/bin/claude"; chmod +x "$HOME/.local/bin/claude"
 agent() { (cd "$1" && shift && VIKIX_STATE="$t/state" bash "$here/bin/vikix-agent" "$@" 2>&1 </dev/null) || true; }
 started() { cat "$STARTED" 2>/dev/null || true; }
 
@@ -910,7 +914,9 @@ check "the held review ended well and its worktree is gone: $(cat "$t/review-bg.
 # Refused: a provider that can't review, one not installed, --prompt with no words, a desk that is gone.
 out=$(review h --use aider)
 check "aider can't review: $out" grep -q "^vikix agents: aider can't review: the reviewers are codex, claude" <<<"$out"
+mv "$HOME/.local/bin/claude" "$t/claude.aside"   # the stand-in claude, away for this one check
 out=$(PATH="$rev-none:/usr/bin:/bin" FOO=1 python3 "$here/bin/vikix-agents" review h --use claude 2>&1 || true)
+mv "$t/claude.aside" "$HOME/.local/bin/claude"
 check "a reviewer not installed is said so: $out" grep -q "^vikix agents: claude isn't installed here: vikix agent --install claude" <<<"$out"
 out=$(review h --use codex --prompt "")
 check "--prompt with no words: $out" grep -q "^vikix agents: --prompt needs words for the reviewer" <<<"$out"
