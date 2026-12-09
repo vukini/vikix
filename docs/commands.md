@@ -387,8 +387,13 @@ Warn on low battery and suspend before it runs out.
 
 - `vikix-battery` — watch the battery until the session ends
 - `vikix-battery --once` — check now, print and warn, never suspend
+- `vikix-battery health` — what it still holds of what it held when new, the times it was charged and the charge limit, where the laptop says them
+- `vikix-battery history [DAYS]` — the charge as it changed, and each sleep, over the last day (or DAYS)
+- `vikix-battery sleeps` — each sleep on record: how long, the charge before and after, and what the sleep itself used
 
 vikix-session starts it on machines that have a battery. Once a minute it reads the first battery's charge, every 15 seconds at 15% or below. While discharging it warns at 15%, then urgently at 5% and suspends if no power supply is online. xss-lock locks before sleep in a Vikix session. After a successful request it waits two minutes before checking again, giving you time after waking to plug in. A failed request retries after one minute. Plugging in resets both warnings.
+
+The watcher keeps a note of the charge each time it changes, in `~/.local/state/vikix/battery/log` (the last few thousand lines, about two weeks; nothing leaves the laptop). A sleep is told by the clock: the watcher's wait took minutes longer than it asked for. What a sleep used is the charge before it less the charge after, said only when the laptop went to sleep and woke on the battery.
 
 `VIKIX_BATTERY_LOW` and `VIKIX_BATTERY_CRITICAL` change the two levels. Critical sleep also applies while keep-awake is on or idle sleep is off. Sleep still uses power: plug in before the remaining charge runs out.
 

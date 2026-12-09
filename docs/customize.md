@@ -317,6 +317,18 @@ retries after a minute. `vikix-battery --once` prints and warns without sleeping
 The session environment's `VIKIX_BATTERY_LOW` and `VIKIX_BATTERY_CRITICAL`
 override the percentages (1 <= critical <= low <= 100).
 
+### How the battery is doing
+
+`vikix-battery health` says what the battery still holds of what it held when
+new, how many times it was charged, and the level charging stops at, each
+only where the laptop says it. The watcher also notes the charge each time
+it changes: `vikix-battery history` shows the last day (`history 7` a week),
+and `vikix-battery sleeps` every sleep on record with how long it was, the
+charge before and after, and what the sleep itself used (watts, and percent
+an hour) when the laptop slept and woke on the battery. The notes are in
+`~/.local/state/vikix/battery/log`, about two weeks of them, and stay on the
+laptop. A watcher started before this came keeps no notes: log out and back in.
+
 Sleep still consumes power. Plug in before the remaining charge runs out;
 this does not configure hibernation or preserve memory after total power loss.
 

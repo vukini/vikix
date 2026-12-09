@@ -11,6 +11,20 @@
 #
 #   vikix-battery          watch the battery until the session ends
 #   vikix-battery --once   check now, print and warn, never suspend
+#   vikix-battery health   what it still holds of what it held when new, the
+#                          times it was charged and the charge limit, where
+#                          the laptop says them
+#   vikix-battery history [DAYS]   the charge as it changed, and each sleep,
+#                          over the last day (or DAYS)
+#   vikix-battery sleeps   each sleep on record: how long, the charge before
+#                          and after, and what the sleep itself used
+#
+# The watcher keeps a note of the charge each time it changes, in
+# ~/.local/state/vikix/battery/log (the last few thousand lines, about two
+# weeks; nothing leaves the laptop). A sleep is told by the clock: the
+# watcher's wait took minutes longer than it asked for. What a sleep used
+# is the charge before it less the charge after, said only when the laptop
+# went to sleep and woke on the battery.
 #
 # VIKIX_BATTERY_LOW and VIKIX_BATTERY_CRITICAL change the two levels.
 # Critical sleep also applies while keep-awake is on or idle sleep is off.
@@ -21,6 +35,8 @@ set -eu
 LOW=${VIKIX_BATTERY_LOW:-15}
 CRITICAL=${VIKIX_BATTERY_CRITICAL:-5}
 POWER=${VIKIX_POWER_SUPPLY:-/sys/class/power_supply}   # a test can point this elsewhere
+LOG=${VIKIX_BATTERY_LOG:-${XDG_STATE_HOME:-$HOME/.local/state}/vikix/battery/log}
+KEEP=3000       # lines of the log kept: trimmed to this once it is a third longer
 
 case $LOW:$CRITICAL in
   *[!0-9:]*|:*|*:) echo 'vikix-battery: levels must be whole percentages' >&2; exit 2 ;;
@@ -87,12 +103,130 @@ check() {
   done
 }
 
-if [ "${1:-}" = --once ]; then
-  check print
-  exit 0
-fi
+number() {
+  # A whole number from one of the battery's files, or nothing.
+  n=$(cat "$battery/$1" 2>/dev/null) || n=
+  case $n in ''|*[!0-9]*) n= ;; esac
+  echo "$n"
+}
 
+reading() {
+  # The first battery that can be read: level, status, and energy in
+  # microwatt-hours (empty when the laptop gives neither form of it).
+  for battery in "$POWER"/BAT*; do
+    read_battery || continue
+    energy=$(number energy_now)
+    if [ -z "$energy" ]; then
+      charge=$(number charge_now); volts=$(number voltage_min_design)
+      [ -z "$charge" ] || [ -z "$volts" ] || energy=$((charge / 1000 * volts / 1000))
+    fi
+    return 0
+  done
+  return 1
+}
+
+now() { date +%s; }
+
+note() {
+  # Never let the log stop the watcher: a full disk costs the history only.
+  { mkdir -p "$(dirname "$LOG")" && printf '%s\n' "$1" >>"$LOG"; } 2>/dev/null || true
+}
+
+trim() {
+  [ -f "$LOG" ] || return 0
+  [ "$(wc -l <"$LOG")" -gt $((KEEP + KEEP / 3)) ] || return 0
+  tail -n "$KEEP" "$LOG" >"$LOG.new" 2>/dev/null && mv "$LOG.new" "$LOG" || true
+}
+
+when() { date -d "@$1" "+%Y-%m-%d %H:%M"; }
+
+show_health() {
+  reading || { echo 'this machine has no battery that can be read'; return 0; }
+  echo "$(basename "$battery"): $level% ($status)"
+  full=$(number energy_full); design=$(number energy_full_design); unit=Wh
+  if [ -z "$full" ] || [ -z "$design" ]; then
+    full=$(number charge_full); design=$(number charge_full_design); unit=Ah
+  fi
+  if [ -n "$full" ] && [ -n "$design" ] && [ "$design" -gt 0 ]; then
+    awk -v f="$full" -v d="$design" -v u="$unit" 'BEGIN {
+      p = int(100 * f / d + 0.5); if (p > 100) p = 100
+      printf "health: holds %d%% of what it held when new (%.1f of %.1f %s)\n", p, f / 1e6, d / 1e6, u }'
+  else
+    echo 'health: this battery does not say'
+  fi
+  cycles=$(number cycle_count)
+  # 0 is what a battery that does not count says, too.
+  [ -z "$cycles" ] || [ "$cycles" -eq 0 ] || echo "charged and emptied: about $cycles times"
+  limit=$(number charge_control_end_threshold)
+  [ -z "$limit" ] || echo "charge limit: stops charging at $limit%"
+}
+
+show_sleeps() {
+  # since: only sleeps that ended at or after this time (0: all).
+  [ -f "$LOG" ] || { echo 'no sleep on record yet'; return 0; }
+  awk -F '\t' -v since="$1" '$2 == "sleep" && $1 >= since' "$LOG" |
+  { any=
+    while IFS='	' read -r at _ secs l0 l1 e0 e1 s0 s1; do
+      any=1
+      printf '%s  asleep %s  %s%% -> %s%%  ' "$(when $((at - secs)))" \
+        "$(awk -v s="$secs" 'BEGIN { if (s >= 3600) printf "%.1f h", s / 3600; else printf "%d min", s / 60 }')" "$l0" "$l1"
+      if [ "$s0" != Discharging ] || [ "$s1" = Charging ] || [ "$s1" = Full ]; then
+        echo 'on the charger for some of it'
+      elif [ -n "$e0" ] && [ -n "$e1" ] && [ "$e1" -le "$e0" ]; then
+        awk -v a="$e0" -v b="$e1" -v s="$secs" -v l0="$l0" -v l1="$l1" 'BEGIN {
+          printf "used %.1f Wh: %.2f W, %.1f%% an hour\n", (a - b) / 1e6, (a - b) / 1e6 / (s / 3600), (l0 - l1) / (s / 3600) }'
+      else
+        awk -v s="$secs" -v l0="$l0" -v l1="$l1" 'BEGIN { printf "%.1f%% an hour\n", (l0 - l1) / (s / 3600) }'
+      fi
+    done
+    [ -n "$any" ] || echo 'no sleep on record yet'
+  }
+}
+
+show_history() {
+  days=${1:-1}
+  case $days in ''|*[!0-9]*) echo 'vikix-battery: history takes a whole number of days' >&2; exit 2 ;; esac
+  [ -f "$LOG" ] || { echo 'no history yet: the watcher notes the charge as it changes'; return 0; }
+  since=$(($(now) - days * 86400))
+  awk -F '\t' -v since="$since" '$1 >= since' "$LOG" |
+  { any=
+    while IFS='	' read -r at kind a b c _; do
+      any=1
+      case $kind in
+        level) echo "$(when "$at")  $a%  $b" ;;
+        sleep) echo "$(when $((at - a)))  asleep until $(date -d "@$at" +%H:%M), $b% -> $c%" ;;
+      esac
+    done
+    [ -n "$any" ] || echo "nothing noted in the last $days day(s)"
+  }
+}
+
+case ${1:-} in
+  --once) check print; exit 0 ;;
+  -h|--help|help) sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  health) show_health; exit 0 ;;
+  history) show_history "${2:-}"; exit 0 ;;
+  sleeps) show_sleeps 0; exit 0 ;;
+  '') ;;
+  *) echo "vikix-battery: no such command: $1 (see vikix-battery -h)" >&2; exit 2 ;;
+esac
+
+trim
+last=           # the level and status last noted
 while :; do
   check quiet
+  if reading; then
+    [ "$level $status" = "$last" ] || note "$(now)	level	$level	$status	$energy"
+    last="$level $status"
+    l0=$level; e0=$energy; s0=$status
+  else
+    l0=
+  fi
+  before=$(now)
   sleep "$interval"
+  gap=$(($(now) - before - interval))
+  # Three minutes past what was asked for: the laptop was asleep.
+  if [ "$gap" -gt 180 ] && [ -n "$l0" ] && reading; then
+    note "$(now)	sleep	$gap	$l0	$level	$e0	$energy	$s0	$status"
+  fi
 done

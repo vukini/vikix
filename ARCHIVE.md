@@ -92,6 +92,10 @@ The series (about 28 projects, 315 MB) lived in the Obsidian vault's `Living-in-
 55. **Converting the vault.** `vikix obsidian` (`bin/vikix-obsidian`): a folder at a time into `~/Dropbox/notes/vault/`, links as org-roam id: links (IDs from each note's place, so links work ahead of their folder), front matter, attachments copied, a report per folder; the vault only read.
 56. **The phones.** `docs/notes.md`, the notes guide: the laptop's side (the box, the sort, `C-c n`) and Orgzly Revived and beorg over Dropbox, what each can do, what travels and what to do with a conflicted copy. Notes files open in Emacs follow the phones' changes (auto-revert).
 
+### The desktop
+
+32. **Battery care: its health, its history, what a sleep used** (part of the item; from Omarchy 4.6's power panel). `vikix-battery health` (what it holds of what it held when new, the cycles, the charge limit, each where the laptop says it), `history [DAYS]` and `sleeps`: the watcher notes the charge as it changes in `~/.local/state/vikix/battery/log` and tells a sleep by its own wait taking minutes too long, so no hook as root is needed. `tests/battery.sh`. The charge threshold itself stays in `TODO.md`.
+
 ### C tutorials: `vikix learn c`
 
 The plan was the Learning To Code project's "Vikix — C Tutorials Plan"; its decisions are in `plans/TUTORIALS.md`. Phase 0, the feel: `bin/vikix-learn`, a language-neutral runner (each course folder carries its own compile and check; `learn c | list | go NN | hint | reset NN | check`), watch mode with entr, builds with `-Wall -Wextra -pedantic -g -fsanitize=address,undefined`, design-recipe checks one step at a time showing only the first failure, and `learn/outputs.py --fill` writing a lesson's quoted outputs from real runs (the evidence rule). Phase 1: tracks 1 to 4, fourteen lessons, 0.71.22 to 0.71.24, each track ending in a project.
