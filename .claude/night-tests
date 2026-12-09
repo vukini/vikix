@@ -150,7 +150,14 @@ kill_tree() {   # kill_tree PID: PID's children first, then PID
   for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c"; done
   kill "$1" 2>/dev/null
 }
-(cd "$repo" && exec timeout --kill-after=60s "$limit" "$runner" --all 9>&-) > "$log" 2>&1 &
+# In a session of its own, with no terminal (setsid): the ticker's commands
+# have the login console as theirs (X is started from it), and timeout puts
+# what it runs in a background group of that terminal, where the first test
+# to read it (a password prompt, stty) is stopped by the kernel, and the
+# whole group with it, until the bound. Every scheduled night ended so:
+# thirteen quick tests passed, 32 "running" for two hours on an idle machine
+# (2026-11-19, 12-07, 12-09). With no terminal, such a read fails at once.
+(cd "$repo" && exec setsid timeout --kill-after=60s "$limit" "$runner" --all 9>&- </dev/null) > "$log" 2>&1 &
 runner_pid=$!
 ended_by() {   # ended_by SIGNAL
   trap - TERM INT

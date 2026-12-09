@@ -36,6 +36,7 @@ case \$(cat "$t/runner-mode") in
   flaky)  echo "(passed only once more alone, a timing flake: docs; noted in /x/test-flakes.log)"; echo "all passed: lint docs"; exit 0 ;;
   fail)   echo "=== palette (3s)"; echo "FAIL: a thing"; echo "FAILED: palette docs"; exit 1 ;;
   silent) exit 0 ;;
+  tty)    (sleep 0.3; read -r x < /dev/tty) 2>/dev/null; echo "all passed: lint"; exit 0 ;;
   hang)   trap 'echo "stopped before the end:"; echo "  FAILED: viri"; exit 124' TERM; sleep 60 & wait \$!; exit 0 ;;
 esac
 EOF
@@ -172,6 +173,16 @@ check "the run went after the other ended: $code" test "$code" = 0
 check "fourteen logs kept: $(ls "$t/state/vikix/tests"/night-*.log | wc -l)" test "$(ls "$t/state/vikix/tests"/night-*.log | wc -l)" = 14
 check "the oldest gone" no test -e "$t/state/vikix/tests/night-20200100-0100.log"
 check "the newest there" test -s "$t/state/vikix/tests/night-$(cut -f1 "$status_file").log"
+
+echo "--- started from a terminal (the ticker's is the login console), a test that reads it doesn't stop the run"
+# The runner would sit stopped in timeout's background group until the bound.
+if command -v script >/dev/null 2>&1; then
+  printf 'tty\n' > "$t/runner-mode"
+  VIKIX_NIGHT_LIMIT=5 script -qec "$here/.claude/night-tests --now" /dev/null </dev/null >/dev/null 2>&1 || true
+  check "the run ended well, not at its bound: $(verdict): $(detail)" test "$(verdict)" = ok
+else
+  echo "(no script here: the terminal check is left out)"
+fi
 
 echo "--- help, and a bad option"
 night --help
