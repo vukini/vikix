@@ -82,6 +82,29 @@ Ideas for Vikix that nobody has decided to build yet. When one is picked up, it 
 
 Gathered on 2026-09-30, in a conversation with Vid.
 
+## From Omarchy 4.0 to 4.6 (2026-12-07)
+
+Omarchy's release notes from 4.0 (August 2026) to 4.6 (2026-12-05), read against `TODO.md`, `plans/DESKTOP-1.0.md` and a search of this repository. Most of it Vikix has or plans; what follows is neither. Under Desktop 1.0's rule none of it displaces a gate: the first three serve gate A and are named there.
+
+### Noted under existing items
+
+TODO 16 (SSH that cleans up and reconnects), 23 (keys that follow the layout), 32 (battery health, history, drain asleep), 59 (speaker tuning by model), 96 (low disk before an update, the package cache, old kernels); `plans/DESKTOP-1.0.md`, Secrets and containment.
+
+### Ideas kept here, none decided
+
+- **A crash, diagnosed.** A program that crashes raises a notification; clicking it hands the core to the agent with a skill for reading the backtrace. Omarchy reads systemd-coredump's journal; Void has none, so a `core_pattern` handler of Vikix's own (root sets it once, in `20-services`), the cores kept in a folder with a bound (TODO 96), and the notification through `vikix-notifications`. Nothing reported anywhere without a yes.
+- **The password prompt says who asks.** The askpass helper shows a bare prompt. Omarchy's names the agent a prompt comes from and why. The helper can walk up `/proc` from its parent as `my_agent` does and put the agent, its desk and the command in the prompt's text.
+- **Local models with no network.** Omarchy runs each catalog model in a container that has none. Ollama here is a plain user program, and `vikix ledger` only records what talks out. A network namespace for the server (bubblewrap is in Void: check), with the pull of a model as the one step that has the network.
+- **A QR code on the screen, read.** Select a region, and the code in it goes to the clipboard (`zbarimg`: check Void), marked so the clipboard's history skips it: an `otpauth://` setup needs no phone. And the Wi-Fi picker showing a network as a code for a phone to join (`qrencode`).
+- **An external screen's brightness on the brightness keys.** DDC/CI through `ddcutil` for the screen in front, the laptop's panel as now.
+- **A captive portal named.** The network field says when the Wi-Fi wants a sign-in, with a click that opens the page.
+- **A world clock.** Beside the bar's clock: cities, and the people in each.
+- **The Windows key in the firmware.** Omarchy prints the OEM key a laptop carries (`/sys/firmware/acpi/tables/MSDM`); `vikix windows setup` could offer it as `--key`. It is usually a Home key and the VM installs Pro, so it may not activate: look before building.
+
+### Set aside
+
+Tied to Wayland or Quickshell (the dock, the bar dragged to an edge, the display map); Omarchy's own apps (Folio, Omaview, Plain, Fantasi, Flowtunes, Game Vibes); Secure Boot and Fortnite, fifty languages, the China edition, Snapdragon and Apple Silicon.
+
 ## Software Void doesn't have
 
 - **Flatpak as a feature.** The easy route to apps Void doesn't package (Obsidian, Zoom, Spotify, Signal), each somewhat walled off from the rest of the system. `vikix update` would update them too.
