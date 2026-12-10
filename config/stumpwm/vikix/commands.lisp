@@ -349,7 +349,9 @@ the same monitors are plugged in again. Use \"default\" for the usual one."
   "Every tile group of SCREEN with one frame tree per head, as StumpWM
 expects: a group short of one (a change that failed halfway) gets a frame
 for each head it lacks; one with too many keeps its windows, in its first
-frame, and loses the extras. The names of the groups mended."
+frame, and loses the extras; and a tree that isn't where its head is, or
+isn't its size (a head that moved while the group was short), is fitted to
+it. The names of the groups mended."
   (let* ((heads (screen-heads screen))
          (n (length heads))
          (mended '()))
@@ -379,7 +381,22 @@ frame, and loses the extras. The names of the groups mended."
                                (setf (window-frame window) keep)
                                (unless (eq (frame-window keep) window)
                                  (pull-window window keep nil))))))
-                       (push (group-name group) mended))))
+                       (push (group-name group) mended)))
+                ;; One tree a head now: each where its head is, and its size.
+                (let ((refit nil))
+                  (loop for head in heads
+                        for tr in (tile-group-frame-tree group)
+                        unless (and (= (tree-x tr) (head-x head)) (= (tree-y tr) (head-y head))
+                                    (= (tree-width tr) (head-width head))
+                                    (= (tree-height tr) (head-height head)))
+                          do (resize-tree group tr (head-width head) (head-height head)
+                                          (head-x head) (head-y head))
+                             (setf refit t))
+                  (when refit
+                    (current-frame-live)
+                    (dolist (frame (group-frames group))
+                      (sync-frame-windows group frame))
+                    (pushnew (group-name group) mended :test #'equal))))
             (error (e)
               (vikix-why-note :screens (group-name group)
                               :what "The screens changed, and a workspace couldn't be mended"
@@ -403,12 +420,19 @@ before the stack is gone."
 (defun vikix-screens-refresh ()
   "The screens (heads) as X has them now, when they changed: the groups
 mended first, and the change tried once more, mended again, when it fails
-halfway. True when something changed."
+halfway. The groups are mended when the heads didn't change, too: a
+desktop left wrong by an earlier change is put right by the next event.
+True when something changed."
   (let* ((screen (current-screen))
-         (new (make-screen-heads screen (screen-root screen))))
+         (new (make-screen-heads screen (screen-root screen)))
+         (mended (vikix-screens-mend screen)))
+    (when (and mended (not (and new (not (vikix-heads-alike-p new (screen-heads screen))))))
+      (vikix-why-note :screens :mended
+                      :what "Workspaces put right for the screens"
+                      :does (format nil "~{~a~^, ~}" mended)
+                      :from "vikix-screens-mend, commands.lisp"))
     (when (and new (not (vikix-heads-alike-p new (screen-heads screen))))
-      (let ((was (vikix-heads-said (screen-heads screen)))
-            (mended (vikix-screens-mend screen)))
+      (let ((was (vikix-heads-said (screen-heads screen))))
         (handler-case
             (handler-bind ((error (lambda (e) (vikix-screens-report e "as the screens changed (the first try)"))))
               (head-force-refresh screen new))
@@ -434,6 +458,29 @@ halfway. True when something changed."
 
 (dolist (screen *screen-list*)
   (ignore-errors (xlib:rr-select-input (screen-root screen) '(:screen-change-notify-mask))))
+
+(defcommand vikix-screens-mend-now () ()
+  "Screens: every workspace given back one set of frames a screen, each
+where its screen is (after a screen came or went and the desktop didn't
+follow)."
+  (let ((mended (handler-case (vikix-screens-refresh-mended)
+                  (error (e) (message "^1Vikix: the screens:^n ~a" e) :failed))))
+    (unless (eq mended :failed)
+      (message "~:[The workspaces fit the screens: nothing to put right.~;Put right: ~:*~{~a~^, ~}.~]"
+               mended))))
+
+(defun vikix-screens-refresh-mended ()
+  "The screens read again from X and every workspace mended: the names of
+those that needed it."
+  (let* ((screen (current-screen))
+         (mended (vikix-screens-mend screen)))
+    (vikix-screens-refresh)
+    (update-mode-lines screen)
+    mended))
+
+;; A reload puts right what an earlier image left wrong.
+(dolist (screen *screen-list*)
+  (ignore-errors (vikix-screens-mend screen)))
 
 (defcommand vikix-screens-pick () ()
   "Screens: extend, mirror, the other screen only, the laptop's only, arrange

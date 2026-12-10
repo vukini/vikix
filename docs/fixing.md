@@ -114,6 +114,10 @@ If the bar's clock stops, or windows open but don't show, the compositor (picom)
 pkill picom; picom -b
 ```
 
+## A screen came or went and the windows didn't follow
+
+Windows that open on the wrong screen or not at all, or an error naming a frame, after a screen was plugged in or taken away: the workspaces no longer fit the screens. `Super+m`, System, *Screens: put the workspaces right* gives every workspace one set of frames a screen again, each where its screen is; a window that was in a frame with no screen comes into the workspace's first frame. Reload config does the same by itself, and so does the next screen that comes or goes.
+
 ## The desktop feels slow
 
 `vikix times` says how long logging in and each Reload config took on this desktop, the last time and the usual, against a limit. `vikix times measure` measures more, in a few seconds and without touching your screen: on a hidden one, with Vikix's config, StumpWM's start, a reload, a key to its command, an Emacs frame opening, and StumpWM answering after all that (and, when xterm is installed, with a tiled xterm open, which once kept it too busy to answer); it keeps each run, so the next says what changed. Quiet, on the X1 Carbon: about 2 s to start, 1 s to reload, 10 ms from a key to its command, under a second for an Emacs frame.

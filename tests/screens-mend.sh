@@ -40,6 +40,12 @@ win mended
 check "the window is in the mend workspace" test "$(ask '(princ (if (find "mended" (group-windows (find-group (current-screen) "mend")) :key (function window-title) :test (function equal)) 1 0))')" = 1
 check "a workspace with a tree too many is mended" test "$(ask '(let* ((g (find-group (current-screen) "mend")) (tree (tile-group-frame-tree g)) (w (find "mended" (group-windows g) :key (function window-title) :test (function equal))) (extra (copy-frame (first tree)))) (setf (frame-number extra) 99 (frame-window extra) w (window-frame w) extra (tile-group-frame-tree g) (append tree (list extra))) (princ (format nil "~{~a~^,~}|~a" (vikix-screens-mend (current-screen)) (length (tile-group-frame-tree g)))))')" = "mend|1"
 check "its window pulled into the frame kept" test "$(ask '(let* ((g (find-group (current-screen) "mend")) (w (find "mended" (group-windows g) :key (function window-title) :test (function equal)))) (princ (if (and (member (window-frame w) (group-frames g)) (eq (frame-window (first (group-frames g))) w)) 1 0)))')" = 1
+
+# A tree that isn't where its head is, or its size, is fitted to it, and
+# the command says what it put right, then that nothing is left.
+check "a tree off its head is fitted to it" test "$(ask '(let* ((g (find-group (current-screen) "mend")) (h (first (screen-heads (current-screen)))) (f (first (group-frames g)))) (setf (frame-x f) (+ (head-x h) 300) (frame-width f) (- (head-width h) 300)) (princ (format nil "~{~a~^,~}|~a|~a" (vikix-screens-mend (current-screen)) (= (tree-x (first (tile-group-frame-tree g))) (head-x h)) (= (tree-width (first (tile-group-frame-tree g))) (head-width h)))))')" = "mend|T|T"
+check "the command puts a workspace right and says so" grep -q 'Put right: mend' <<<"$(ask '(let ((g (find-group (current-screen) "mend"))) (setf (tile-group-frame-tree g) (append (tile-group-frame-tree g) (list (copy-frame (first (group-frames g)))))) (vikix-screens-mend-now) (princ (screen-last-msg (current-screen))))')"
+check "and then finds nothing left" grep -q 'nothing to put right' <<<"$(ask '(progn (vikix-screens-mend-now) (princ (screen-last-msg (current-screen))))')"
 check "and the desktop still answers" test "$(ask '(princ (length (screen-groups (current-screen))))')" -ge 2
 
 wm_report screens-mend "the heads compared by place and size; a sound desktop left alone; a workspace short of a tree given a frame, one with a tree too many trimmed with its window kept"

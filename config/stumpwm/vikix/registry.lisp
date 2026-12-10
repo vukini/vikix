@@ -672,6 +672,9 @@ of registry.lisp says what each is). A mistake is an error as the file loads."
 (define-vikix-command screens-save "Screens: save this layout"
   :run "vikix-screens-save"
   :menu "System")
+(define-vikix-command screens-mend "Screens: put the workspaces right (after a screen came or went and the desktop didn't follow)"
+  :run "vikix-screens-mend-now"
+  :menu "System" :label "Screens: put the workspaces right" :agent t)
 (define-vikix-command printers "Printers"
   :run "exec system-config-printer"
   :menu "System" :needs "system-config-printer")
