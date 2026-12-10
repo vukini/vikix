@@ -485,7 +485,20 @@ those that needed it."
 (defcommand vikix-screens-pick () ()
   "Screens: extend, mirror, the other screen only, the laptop's only, arrange
 or save (vikix screens pick)."
-  (run-shell-command "vikix-screens pick"))
+  (run-shell-command (format nil "vikix-screens pick --at ~a" (vikix-screen-here))))
+
+(defun vikix-screen-here ()
+  "A point on the screen in front, as vikix-screens takes it: X,Y."
+  (let ((head (current-head)))
+    (format nil "~a,~a" (head-x head) (head-y head))))
+
+(defcommand vikix-screen-move-left () ()
+  "Screens: the screen in front one place to the left of where it is."
+  (run-shell-command (format nil "vikix-screens move left --at ~a" (vikix-screen-here))))
+
+(defcommand vikix-screen-move-right () ()
+  "Screens: the screen in front one place to the right of where it is."
+  (run-shell-command (format nil "vikix-screens move right --at ~a" (vikix-screen-here))))
 
 ;; vikix-docs-open (bin/) opens guides and docs in Nyxt; when Nyxt is
 ;; already running, the page goes to its window, which may be on another

@@ -1367,12 +1367,16 @@ Super+Shift+t writes one for you: the rule that puts a window like the one in fr
 The screens: a new one lights up by itself, and a menu for the rest.
 
 - `vikix screens` — what's connected: each screen, on or off, its mode
-- `vikix screens pick` — a menu (Super+Ctrl+p, or the laptop's display key): extend, mirror, the other screen only, the laptop only, arrange by hand (arandr), save as it is
+- `vikix screens pick` — a menu (Super+Ctrl+p, or the laptop's display key): extend, mirror, the other screen only, the laptop only, move this screen left or right, arrange by hand (arandr), save as it is
 - `vikix screens extend` — every screen on, the others to the right of the laptop's, each at its best mode
 - `vikix screens mirror` — every screen showing the same, at the largest size all of them can
 - `vikix screens external` — the other screen(s) only, the laptop's off
 - `vikix screens laptop` — the laptop's screen only
 - `vikix screens auto` — as autorandr does on a plug (below), now
+- `vikix screens move left|right [SCREEN]` — a screen one place to the left or the right among those that are on: the one named (HDMI-1), else the one the pointer is on. Super+m, System has both, for the screen in front
+- `vikix screens order SCREEN SCREEN...` — the screens left to right in this order (those not named after them, as they were)
+
+Moving a screen changes only where each one is: its size, its rate and which is the main one stay. The new order is saved for these screens.
 
 When a screen is plugged in, autorandr (its udev rule) looks for a layout saved for these screens and puts it back. For screens it has never seen it did nothing: the screen stayed dark. Vikix's hook (predetect, which autorandr runs first) lays them out instead: the others to the right of the laptop's screen, each at the largest size it shows at 50 Hz or more (a 4K screen on an HDMI 1.4 port gets 2560x1440 at 60, not 4K at 30), and saves that, so next time it comes straight back. A screen unplugged: the laptop's alone again. Whatever you pick in the menu is saved the same way, for these screens. A notification says what was done. StumpWM follows by itself.
 

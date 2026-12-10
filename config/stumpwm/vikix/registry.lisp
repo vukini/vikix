@@ -666,6 +666,12 @@ of registry.lisp says what each is). A mistake is an error as the file loads."
 (define-vikix-command screens "Screens: extend, mirror, one only, arrange (a newly plugged one lights up by itself)"
   :run "vikix-screens-pick" :key "s-C-p"
   :menu "System" :label "Screens: extend, mirror, one only, arrange")
+(define-vikix-command screen-move-left "Screens: move this screen one place left"
+  :run "vikix-screen-move-left"
+  :menu "System")
+(define-vikix-command screen-move-right "Screens: move this screen one place right"
+  :run "vikix-screen-move-right"
+  :menu "System")
 (define-vikix-command screens-arrange "Screens: arrange (arandr)"
   :run "exec arandr"
   :menu "System")

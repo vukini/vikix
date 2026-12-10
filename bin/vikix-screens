@@ -4,7 +4,8 @@
   vikix screens            what's connected: each screen, on or off, its mode
   vikix screens pick       a menu (Super+Ctrl+p, or the laptop's display key):
                            extend, mirror, the other screen only, the laptop
-                           only, arrange by hand (arandr), save as it is
+                           only, move this screen left or right, arrange
+                           by hand (arandr), save as it is
   vikix screens extend     every screen on, the others to the right of the
                            laptop's, each at its best mode
   vikix screens mirror     every screen showing the same, at the largest
@@ -12,6 +13,15 @@
   vikix screens external   the other screen(s) only, the laptop's off
   vikix screens laptop     the laptop's screen only
   vikix screens auto       as autorandr does on a plug (below), now
+  vikix screens move left|right [SCREEN]   a screen one place to the left
+                           or the right among those that are on: the one
+                           named (HDMI-1), else the one the pointer is on.
+                           Super+m, System has both, for the screen in front
+  vikix screens order SCREEN SCREEN...   the screens left to right in this
+                           order (those not named after them, as they were)
+
+Moving a screen changes only where each one is: its size, its rate and
+which is the main one stay. The new order is saved for these screens.
 
 When a screen is plugged in, autorandr (its udev rule) looks for a layout
 saved for these screens and puts it back. For screens it has never seen it
@@ -65,6 +75,7 @@ class Output:
         self.modes = []          # (width, height, [rates]), as xrandr lists them, largest first
         self.current = None      # (width, height, rate) when on
         self.pos = None
+        self.size = None         # (width, height) as it is on the desktop (turned, if it is)
         self.primary = False
         self.preferred = None
 
@@ -94,6 +105,7 @@ def parse(text):
             cur.primary = bool(m.group(3))
             if m.group(4):
                 cur.pos = (int(m.group(6)), int(m.group(7)))
+                cur.size = (int(m.group(4)), int(m.group(5)))
             outputs.append(cur)
             continue
         m = re.match(r"^\s+(\d+)x(\d+)i?\s+(.*)$", line)
@@ -242,6 +254,94 @@ def apply(how, save=True):
     return True
 
 
+def lit(outs):
+    """The screens that are on, left to right as they are now."""
+    return sorted((o for o in outs if o.connected and o.pos and o.size), key=lambda o: (o.pos[0], o.pos[1]))
+
+
+def place(order):
+    """ORDER (screens that are on) left to right, top edges level, each the
+    size it is; saved for these screens. True when xrandr took it."""
+    args, x = [], 0
+    for o in order:
+        args += ["--output", o.name, "--pos", f"{x}x0"]
+        x += o.size[0]
+    r = run(["xrandr", *args])
+    if r.returncode != 0:
+        notify("Screens: that didn't work", (r.stderr or r.stdout).strip()[:300])
+        return False
+    fp = fingerprint()
+    run(["autorandr", "--save", saved_profile(fp) or auto_name(fp), "--force"])
+    return True
+
+
+def said_order(order):
+    return "Left to right: " + ", ".join(("the laptop's" if o.internal else o.name) for o in order)
+
+
+def screen_at(on, at):
+    """The screen of ON holding the point AT (x, y), or None."""
+    for o in on:
+        if o.pos[0] <= at[0] < o.pos[0] + o.size[0] and o.pos[1] <= at[1] < o.pos[1] + o.size[1]:
+            return o
+    return None
+
+
+def pointer():
+    r = run(["xdotool", "getmouselocation"]) if shutil.which("xdotool") else None
+    m = re.search(r"x:(\d+) y:(\d+)", r.stdout) if r else None
+    return (int(m.group(1)), int(m.group(2))) if m else None
+
+
+def cmd_move(args):
+    way = args[0] if args else ""
+    if way not in ("left", "right"):
+        sys.exit("vikix screens move: left or right (vikix screens help)")
+    on = lit(screens())
+    rest, at, name = args[1:], None, None
+    if rest[:1] == ["--at"] and len(rest) > 1 and re.fullmatch(r"-?\d+,-?\d+", rest[1]):
+        at = tuple(int(n) for n in rest[1].split(","))
+    elif rest:
+        name = rest[0]
+    else:
+        at = pointer()
+    if name:
+        which = next((o for o in on if o.name.lower() == name.lower()), None)
+        if which is None:
+            sys.exit(f"vikix screens move: no screen {name} is on (vikix screens lists them)")
+    else:
+        which = screen_at(on, at) if at else None
+        if which is None:
+            sys.exit("vikix screens move: which screen? Name it (vikix screens lists them)")
+    i = on.index(which)
+    j = i - 1 if way == "left" else i + 1
+    if len(on) < 2 or j < 0 or j >= len(on):
+        notify("Screens", f"{'The laptop\'s screen' if which.internal else which.name} is already the one furthest {way}.")
+        return 0
+    on[i], on[j] = on[j], on[i]
+    if place(on):
+        notify("Screens", said_order(on))
+        print(said_order(on))
+    return 0
+
+
+def cmd_order(names):
+    on = lit(screens())
+    order = []
+    for name in names:
+        o = next((o for o in on if o.name.lower() == name.lower()), None)
+        if o is None or o in order:
+            sys.exit(f"vikix screens order: {name} isn't a screen that is on, or is named twice (vikix screens lists them)")
+        order.append(o)
+    if not order:
+        sys.exit("vikix screens order: name the screens, left to right (vikix screens lists them)")
+    order += [o for o in on if o not in order]
+    if place(order):
+        notify("Screens", said_order(order))
+        print(said_order(order))
+    return 0
+
+
 # --- Commands ------------------------------------------------------------------------------
 
 def cmd_list():
@@ -274,12 +374,15 @@ def cmd_auto():
     return 0
 
 
-def cmd_pick():
+def cmd_pick(args=()):
     session_env()
+    at = ["--at", args[1]] if len(args) > 1 and args[0] == "--at" else []
     choices = [("Extend: the other screen beside the laptop's", "extend"),
                ("Mirror: the same on every screen", "mirror"),
                ("The other screen only", "external"),
                ("The laptop's screen only", "laptop"),
+               ("Move this screen one place left", "left"),
+               ("Move this screen one place right", "right"),
                ("Arrange by hand (arandr), then Save this layout", "arandr"),
                ("Save this layout, as it is now", "save")]
     r = subprocess.run(["rofi", "-dmenu", "-i", "-p", "screens", "-format", "i",
@@ -288,6 +391,8 @@ def cmd_pick():
     if r.returncode != 0 or not r.stdout.strip().isdigit():
         return 0
     how = choices[int(r.stdout.strip())][1]
+    if how in ("left", "right"):
+        return cmd_move([how, *at])
     if how == "arandr":
         subprocess.Popen(["arandr"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return 0
@@ -314,7 +419,11 @@ def main(argv):
     elif cmd in ("auto", "predetect"):
         return cmd_auto()
     elif cmd == "pick":
-        return cmd_pick()
+        return cmd_pick(argv[1:])
+    elif cmd == "move":
+        return cmd_move(argv[1:])
+    elif cmd == "order":
+        return cmd_order(argv[1:])
     elif cmd in ("extend", "mirror", "external", "laptop"):
         if apply(cmd):
             print(describe(screens()))
