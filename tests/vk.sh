@@ -33,7 +33,7 @@ check "commands, without help's dashes" bash -c '! grep -q -- "^-" <<<"$1" && gr
 check "docs' words, from its usage lines only" test "$(vk __complete 2 docs | tr '\n' ' ')" = "ask find get index list open page pick random read status watch "
 check "theme: import and the themes" bash -c 'grep -qx import <<<"$1" && grep -qx vikix-light <<<"$1" && grep -qx vikix-dark <<<"$1"' _ "$(vk __complete 2 th)"
 check "add: the features" bash -c 'grep -qx python <<<"$1" && grep -qx emacs <<<"$1"' _ "$(vk __complete 2 add)"
-check "screens' words" test "$(vk __complete 2 scr | tr '\n' ' ')" = "auto extend external laptop mirror pick "
+check "screens' words" test "$(vk __complete 2 scr | tr '\n' ' ')" = "auto extend external laptop mirror move order pick "
 
 # A free word stays as it is: a theme's name isn't made into a subcommand.
 check "vk theme pa isn't made into vk theme import" grep -q "no theme called 'pa'" <<<"$(DISPLAY='' vk theme pa 2>&1 || true)"
