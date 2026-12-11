@@ -94,6 +94,9 @@ jobs:
       - name: firmware
         if: ${{ !cancelled() }}
         run: tests/ci.sh firmware
+      - name: hardware
+        if: ${{ !cancelled() }}
+        run: tests/ci.sh hardware
       - name: fingerprint
         if: ${{ !cancelled() }}
         run: tests/ci.sh fingerprint

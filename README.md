@@ -1323,6 +1323,7 @@ vikix agent        # Claude Code (Super+a)
 vikix snapshot / changes / history / undo   # the history of your files
 vikix backup       # back up your home folder (vikix backup help for the rest)
 vikix firmware     # firmware updates waiting (BIOS, Thunderbolt, ...); vikix firmware update installs them
+vikix hardware     # is the hardware all still there after a new kernel (vikix hardware keep, once); vikix hardware try walks the parts
 vikix windows      # Windows in a VM: setup, create ISO, then open, stop, status
 vikix ai key set anthropic   # an API key, kept out of your dotfiles and their history
 vikix webapp add superhuman  # a website as a program: presets superhuman, fastmail, gmail, outlook
@@ -1413,6 +1414,7 @@ They run side by side, as many at once as the machine has cores (`VIKIX_TEST_JOB
 | `rofi` | `vikix-rofi` opens the emoji picker and calculator with Vikix's keys, the calculator's Enter copies exactly the answer, and a missing plugin is named in a notification |
 | `firewall` | `vikix firewall on` refuses what comes in and lets everything out, always lets SSH in before switching on, opens LocalSend's port only where it's installed and links the runit service; `allow` and `close` take only ports, a dry run changes nothing, status while off asks no password, and the migration does nothing without ufw |
 | `fingerprint` | `vikix fingerprint on` puts its PAM block just before the first auth line and `off` leaves the files exactly as they were, never twice and always after a backup; nothing changes without a usable reader and an enrolled finger |
+| `hardware` | `vikix hardware` on a made-up `/sys` and `/proc`: the parts read, kept and compared (a touchpad gone, a device with no driver and a failed suspend are faults; a USB thing unplugged and a new device are only said; a part that can't be read is left out), the doctor's line, and the walk with stand-ins for the sound programs |
 | `firmware` | `vikix firmware update` refuses on battery and goes ahead on the charger or on a desktop, fetches the LVFS list first, and counts the waiting updates for the bar |
 | `wifi` | `vikix-wifi`: the networks listed strongest first after the one in use, saved and open ones marked, a hidden one left out, a colon in a name kept; a last scan older than 30 s (or none) is scanned again and waited for, a fresh one shown as it is, Scan again always scans; a saved network joins by its connection, an open one at once, a new one's password is asked in rofi and handed to NetworkManager in a 0600 file that is gone after, never on a command line, and a refused one leaves nothing saved; WEP and a company login go to nmtui; Disconnect only while connected; no Wi-Fi device is said |
 | `nodes` | `vikix node` keeps a node as a file, reaches it by SSH alone (keys only, the host key checked, no prompt after add), lists this machine first with each node online or offline, keeps a node's last answer for when it is down, runs a command there with its exit status passed on, refuses a bad name, a duplicate and a node that isn't there, and touches nothing on remove |

@@ -1,0 +1,551 @@
+#!/usr/bin/env python3
+"""vikix-hardware — is this machine's hardware still all there, and does it still work? (`vikix hardware`).
+
+  vikix hardware          the parts as the kernel has them now (sound, the
+                          touchpad and the other input devices, the
+                          backlight, the lid, the battery, sleep, Wi-Fi,
+                          Bluetooth, the camera, each device's driver)
+                          against what you kept: what is gone, what
+                          changed, what is new, and the kernel then and
+                          now
+  vikix hardware keep     keep what is there now as the machine working
+  vikix hardware try [PART ...]
+                          walk the parts that want hands, a question each:
+                          brightness, sound, mic, touchpad, lid, suspend
+                          (all of them, or those named); each one's pass
+                          or fail is kept with the day and the kernel
+  vikix hardware tried    what the walks found, the last answer a part
+  vikix hardware report   the whole report, as the stick's installer saves
+                          it (vikix-hwreport)
+  vikix hardware --json   the parts now, what was kept and what differs,
+                          as data
+
+For after an update that brought a kernel, or when something stopped
+working: a part the kernel no longer finds is named in a second, instead
+of being met a week later in a meeting. vikix doctor says the same in one
+line, so every vikix update ends with it.
+
+Nothing is kept until you say so (vikix hardware keep), since only you
+know that all of it works; a walk that passes whole offers to keep. A
+thing plugged into USB that is gone is said, not counted: it may be
+unplugged. Bluetooth devices are left out, they come and go. A part that
+can't be read (no sound server in this shell) is left out of the
+comparison, never called gone.
+
+The walk changes nothing but the brightness you set with the keys, plays
+one tone, records three seconds it measures and deletes, and suspends
+only on your yes. It reads everything from /sys and /proc; it never needs
+sudo.
+
+It exits 1 when a part that was kept is gone, a device lost its driver,
+or a suspend failed since the machine started.
+"""
+import json
+import math
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import wave
+from pathlib import Path
+
+SYS = Path(os.environ.get("VIKIX_SYS", "/sys"))
+PROC = Path(os.environ.get("VIKIX_PROC", "/proc"))
+STATE = Path(os.environ.get("VIKIX_STATE") or Path.home() / ".local/state/vikix") / "hardware"
+KEPT = STATE / "kept.json"
+TRIED = STATE / "tried.log"
+PARTS = ["brightness", "sound", "mic", "touchpad", "lid", "suspend"]
+# What a PCI device is, by the first two bytes of its class: enough to say
+# "the Wi-Fi" instead of a number. Anything else is "device".
+PCI = {"0280": "network (Wi-Fi)", "0200": "network (wired)", "0300": "graphics", "0380": "graphics",
+       "0403": "sound", "0401": "sound", "0108": "disk (NVMe)", "0106": "disk (SATA)",
+       "0c03": "USB", "0c0a": "USB4/Thunderbolt", "0805": "card reader", "ff00": "card reader"}
+# The groups, in the order they are shown, with what one is called.
+GROUPS = [("sound", "sound card"), ("sound-out", "sound out"), ("sound-in", "sound in"),
+          ("input", "input device"), ("backlight", "backlight"), ("lid", "lid"),
+          ("battery", "battery"), ("sleep", "sleep"), ("wifi", "Wi-Fi"), ("bluetooth", "Bluetooth"),
+          ("camera", "camera"), ("driver", "driver")]
+
+
+def text(path):
+    try:
+        return Path(path).read_text(errors="replace").strip()
+    except OSError:
+        return None
+
+
+def names(path):
+    try:
+        return sorted(p.name for p in Path(path).iterdir())
+    except OSError:
+        return []
+
+
+def kernel():
+    return os.environ.get("VIKIX_KERNEL") or os.uname().release
+
+
+def default_node(which):
+    """The sound server's default sink or source by its description; None when it can't be asked."""
+    wpctl = shutil.which(os.environ.get("VIKIX_WPCTL", "wpctl"))
+    if not wpctl:
+        return None
+    try:
+        r = subprocess.run([wpctl, "inspect", which], capture_output=True, text=True, timeout=3)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if r.returncode != 0:
+        return None
+    m = re.search(r'node\.description = "([^"]*)"', r.stdout) or re.search(r'node\.name = "([^"]*)"', r.stdout)
+    return {m.group(1): "default"} if m else None
+
+
+def read_input():
+    """Input devices by name: how many of that name, and usb for one on USB."""
+    raw = text(PROC / "bus/input/devices")
+    if raw is None:
+        return None
+    out = {}
+    for block in raw.split("\n\n"):
+        bus = re.search(r"^I: Bus=(\w+)", block, re.M)
+        name = re.search(r'^N: Name="(.*)"', block, re.M)
+        if not bus or not name or bus.group(1) == "0005":   # Bluetooth: comes and goes
+            continue
+        key = name.group(1)
+        count = int(out.get(key, "0 ").split()[0]) + 1
+        out[key] = f"{count}{' usb' if bus.group(1) == '0003' else ''}"
+    return out
+
+
+def read_drivers():
+    base = SYS / "bus/pci/devices"
+    if not base.is_dir():
+        return None
+    out = {}
+    for dev in names(base):
+        d = base / dev
+        cls = (text(d / "class") or "0x000000")[2:6]
+        what = PCI.get(cls)
+        if not what:
+            continue
+        ids = f"{(text(d / 'vendor') or '?')[2:]}:{(text(d / 'device') or '?')[2:]}"
+        drv = d / "driver"
+        out[f"{what} {ids} at {dev}"] = os.path.basename(os.readlink(drv)) if drv.is_symlink() else "none"
+    return out
+
+
+def read_parts():
+    """Every group as {name: value}, or None for one that can't be read here."""
+    parts = {}
+    cards = text(PROC / "asound/cards")
+    parts["sound"] = None if cards is None else {
+        m.group(1).strip(): "card" for m in re.finditer(r"^\s*\d+ \[.*?\]: (.*)$", cards, re.M)}
+    parts["sound-out"] = default_node("@DEFAULT_AUDIO_SINK@")
+    parts["sound-in"] = default_node("@DEFAULT_AUDIO_SOURCE@")
+    parts["input"] = read_input()
+    parts["backlight"] = {n: f"max {text(SYS / 'class/backlight' / n / 'max_brightness') or '?'}"
+                          for n in names(SYS / "class/backlight")}
+    parts["lid"] = {n: "switch" for n in names(PROC / "acpi/button/lid")}
+    parts["battery"] = {n: "battery" for n in names(SYS / "class/power_supply")
+                        if text(SYS / "class/power_supply" / n / "type") == "Battery"}
+    sleep = text(SYS / "power/mem_sleep")
+    parts["sleep"] = None if sleep is None else {"states": sleep}
+    parts["wifi"] = {n: "wireless" for n in names(SYS / "class/net")
+                     if (SYS / "class/net" / n / "wireless").exists() or (SYS / "class/net" / n / "phy80211").exists()}
+    parts["bluetooth"] = {n: "adapter" for n in names(SYS / "class/bluetooth") if re.fullmatch(r"hci\d+", n)}
+    cams = {}
+    for n in names(SYS / "class/video4linux"):
+        name = text(SYS / "class/video4linux" / n / "name") or n
+        cams[name] = str(int(cams.get(name, "0")) + 1)
+    parts["camera"] = cams
+    parts["driver"] = read_drivers()
+    return parts
+
+
+def suspends():
+    """(succeeded, failed, where the last one failed) since the machine started; None when not told."""
+    s = SYS / "power/suspend_stats"
+    try:
+        ok, bad = int(text(s / "success")), int(text(s / "fail"))
+    except (TypeError, ValueError):
+        return None
+    where = " ".join(x for x in (text(s / "last_failed_step"), text(s / "last_failed_dev")) if x)
+    return ok, bad, where
+
+
+def kept():
+    try:
+        return json.loads(KEPT.read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def compare(before, now):
+    """(faults, notes): lines for what is gone or broke, and for what only changed."""
+    faults, notes = [], []
+    label = dict(GROUPS)
+    for group, _ in GROUPS:
+        old, new = before.get(group), now.get(group)
+        if old is None or new is None:   # not read then, or not readable now: nothing to say
+            continue
+        for name, was in old.items():
+            what = f"{label[group]} {name}"
+            if name not in new:
+                if group == "input" and was.endswith("usb"):
+                    notes.append(f"{what} isn't there (USB: unplugged?)")
+                elif group in ("sound-out", "sound-in"):
+                    notes.append(f"{label[group]} was {name}, is {', '.join(new) or 'nothing'}")
+                else:
+                    faults.append(f"{what} is gone")
+            elif new[name] != was:
+                if group == "driver" and new[name] == "none":
+                    faults.append(f"{what} has no driver now (it had {was})")
+                elif group == "input" and int(new[name].split()[0]) < int(was.split()[0]):
+                    faults.append(f"{what}: {new[name].split()[0]} of them now, {was.split()[0]} when kept")
+                else:
+                    notes.append(f"{what}: {was} then, {new[name]} now")
+        for name in new:
+            if name not in old and group not in ("sound-out", "sound-in"):
+                notes.append(f"{label[group]} {name} is new")
+    return faults, notes
+
+
+def tried_last():
+    """The last answer for each part: {part: (verdict, when, kernel, detail)}."""
+    out = {}
+    for line in (text(TRIED) or "").splitlines():
+        f = line.split("\t")
+        if len(f) >= 5:
+            out[f[0]] = tuple(f[1:5])
+    return out
+
+
+def findings():
+    now, before = read_parts(), kept()
+    faults, notes = compare(before["parts"], now) if before else ([], [])
+    sus = suspends()
+    if sus and sus[1]:
+        faults.append(f"{sus[1]} suspend(s) failed since the machine started"
+                      + (f", the last at {sus[2]}" if sus[2] else ""))
+    return now, before, faults, notes, sus
+
+
+def day(stamp):
+    return time.strftime("%Y-%m-%d", time.localtime(stamp))
+
+
+def show(as_json=False):
+    now, before, faults, notes, sus = findings()
+    if as_json:
+        print(json.dumps({"kernel": kernel(), "parts": now, "kept": before, "faults": faults, "notes": notes,
+                          "suspends": sus and {"succeeded": sus[0], "failed": sus[1], "last_failed": sus[2]},
+                          "tried": {p: dict(zip(("verdict", "when", "kernel", "detail"), v))
+                                    for p, v in tried_last().items()}}, indent=1))
+        return 1 if faults else 0
+    print(f"kernel {kernel()}")
+    for group, label in GROUPS:
+        got = now.get(group)
+        if got is None:
+            print(f"  {label}: not readable here")
+        elif group == "driver":
+            for name, drv in got.items():
+                print(f"  {name}: {drv}")
+        elif group == "sleep":
+            print(f"  {label}: {got['states']}")
+        else:
+            print(f"  {label}: {', '.join(got) or 'none'}")
+    if sus:
+        print(f"  suspends since the machine started: {sus[0]} went well, {sus[1]} failed")
+    print()
+    if not before:
+        print("Nothing kept to compare with yet: vikix hardware keep, when all of it works"
+              " (vikix hardware try walks the parts that want hands).")
+    else:
+        then = f"kept {day(before['at'])} on kernel {before['kernel']}"
+        if before["kernel"] != kernel():
+            then += f", and the kernel is {kernel()} now"
+        for line in faults:
+            print(f"!! {line}")
+        for line in notes:
+            print(f"   {line}")
+        if not faults:
+            print(f"All that was kept is there ({then}).")
+        else:
+            print(f"({then}; vikix hardware report has the kernel's own complaints, vikix hardware keep"
+                  " takes today's as the machine working)")
+    last = tried_last()
+    stale = sorted(p for p, v in last.items() if v[2] != kernel())
+    if stale:
+        print(f"Tried on another kernel, worth a walk again: {', '.join(stale)} (vikix hardware try)")
+    return 1 if faults else 0
+
+
+def doctor():
+    """One line for vikix doctor; the faults when there are any, and exit 1."""
+    _, before, faults, notes, _ = findings()
+    if faults:
+        print("hardware: " + "; ".join(faults) + " (vikix hardware)")
+        return 1
+    if not before:
+        print("hardware: nothing kept to compare with yet (vikix hardware keep, when all of it works)")
+        return 0
+    line = f"the hardware is all there, as kept {day(before['at'])}"
+    if before["kernel"] != kernel():
+        line += f" (kernel {before['kernel']} then, {kernel()} now)"
+    if notes:
+        line += f"; {len(notes)} thing(s) changed (vikix hardware)"
+    print(line)
+    return 0
+
+
+def keep():
+    now = read_parts()
+    STATE.mkdir(parents=True, exist_ok=True)
+    tmp = KEPT.with_suffix(".new")
+    tmp.write_text(json.dumps({"at": int(time.time()), "kernel": kernel(), "parts": now}, indent=1) + "\n")
+    tmp.replace(KEPT)
+    skipped = [label for group, label in GROUPS if now.get(group) is None]
+    print(f"kept: {sum(len(v) for v in now.values() if v)} parts on kernel {kernel()}"
+          + (f" (not readable here, so not kept: {', '.join(skipped)})" if skipped else ""))
+    return 0
+
+
+# --- The walk --------------------------------------------------------------------------------
+
+WAIT = float(os.environ.get("VIKIX_HARDWARE_WAIT", "20"))   # how long a step watches; the tests shorten it
+
+
+def yes(question):
+    """True, False, or None for skip."""
+    while True:
+        try:
+            a = input(f"{question} [y/n/s to skip] ").strip().lower()
+        except EOFError:
+            return None
+        if a in ("y", "yes"):
+            return True
+        if a in ("n", "no"):
+            return False
+        if a in ("s", "skip", ""):
+            return None
+
+
+def watch(read, changed, seconds=None):
+    """Poll READ until CHANGED(first, value) or the time is up; the value that did it, or None."""
+    first, end = read(), time.monotonic() + (WAIT if seconds is None else seconds)
+    while time.monotonic() < end:
+        time.sleep(0.2)
+        value = read()
+        if changed(first, value):
+            return value
+    return None
+
+
+def slept(run):
+    """Run RUN, then watch for the machine sleeping: the wall clock moving on
+    while the steady one stood still. Seconds asleep, or None."""
+    wall, steady = time.time(), time.monotonic()
+    run()
+    end = time.monotonic() + WAIT
+    while time.monotonic() < end:
+        time.sleep(0.5)
+        gap = (time.time() - wall) - (time.monotonic() - steady)
+        if gap > 3:
+            return int(gap)
+    return None
+
+
+def try_brightness():
+    lights = names(SYS / "class/backlight")
+    if not lights:
+        return "skipped", "no backlight here"
+    path = SYS / "class/backlight" / lights[0] / "brightness"
+    print("Press the brightness keys, down and up.")
+    got = watch(lambda: text(path), lambda a, b: b is not None and b != a)
+    if got is None:
+        return "fail", f"{lights[0]} stayed at {text(path)} for {WAIT:.0f} s"
+    return "pass", f"{lights[0]} went to {got}"
+
+
+def tone(path):
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(16000)
+        w.writeframes(b"".join(struct.pack("<h", int(9000 * math.sin(2 * math.pi * 440 * i / 16000)))
+                               for i in range(16000)))
+
+
+def try_sound(tmp):
+    player = shutil.which(os.environ.get("VIKIX_PW_PLAY", "pw-play"))
+    if not player:
+        return "skipped", "no pw-play here"
+    tone(tmp / "tone.wav")
+    print("A tone for a second, from the speakers or what is plugged in.")
+    try:
+        r = subprocess.run([player, str(tmp / "tone.wav")], capture_output=True, text=True, timeout=10)
+    except subprocess.TimeoutExpired:
+        return "fail", "pw-play didn't end in 10 s"
+    if r.returncode != 0:
+        return "fail", f"pw-play: {r.stderr.strip()[:120] or r.returncode}"
+    heard = yes("Did you hear it?")
+    return ("skipped", "not answered") if heard is None else ("pass" if heard else "fail", "by ear")
+
+
+def try_mic(tmp):
+    rec = shutil.which(os.environ.get("VIKIX_PW_RECORD", "pw-record"))
+    if not rec:
+        return "skipped", "no pw-record here"
+    out = tmp / "mic.wav"
+    print("Say something: three seconds are recorded, measured and deleted.")
+    p = subprocess.Popen([rec, "--rate", "16000", "--channels", "1", "--format", "s16", str(out)],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(min(3.0, WAIT))
+    p.terminate()
+    try:
+        p.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        p.wait()
+    try:
+        with wave.open(str(out), "rb") as w:
+            raw = w.readframes(w.getnframes())
+    except (OSError, wave.Error, EOFError):
+        return "fail", "nothing was recorded"
+    finally:
+        out.unlink(missing_ok=True)
+    samples = struct.unpack(f"<{len(raw) // 2}h", raw[:len(raw) // 2 * 2])
+    peak = max((abs(s) for s in samples), default=0) / 32768
+    if not samples:
+        return "fail", "nothing was recorded"
+    # A muted or dead microphone gives zeros; a room gives a little, a voice a lot.
+    return ("pass" if peak >= 0.02 else "fail"), f"loudest {peak:.0%} of full"
+
+
+def try_touchpad():
+    pads = [n for n in (read_input() or {}) if re.search(r"touchpad|synaptics|trackpad", n, re.I)]
+    xdo = shutil.which("xdotool") if os.environ.get("DISPLAY") else None
+    if xdo and not os.environ.get("VIKIX_HARDWARE_NO_POINTER"):
+        def where():
+            try:
+                return subprocess.run([xdo, "getmouselocation"], capture_output=True, text=True, timeout=2).stdout[:20]
+            except (OSError, subprocess.TimeoutExpired):
+                return None
+        print("Move a finger on the touchpad (not the mouse).")
+        got = watch(where, lambda a, b: b is not None and b != a)
+        named = f" ({pads[0]})" if pads else ""
+        return ("pass", f"the pointer moved{named}") if got else ("fail", f"the pointer stood still for {WAIT:.0f} s{named}")
+    moved = yes("Move a finger on the touchpad: does the pointer move?")
+    return ("skipped", "not answered") if moved is None else ("pass" if moved else "fail", "by eye")
+
+
+def lid_state():
+    lids = names(PROC / "acpi/button/lid")
+    return (text(PROC / "acpi/button/lid" / lids[0] / "state") or "").split()[-1:] if lids else None
+
+
+def try_lid():
+    if lid_state() is None:
+        return "skipped", "no lid here"
+    print("Close the lid, count to three, open it. (If the machine sleeps at that, wake it: that counts.)")
+    wall, steady = time.time(), time.monotonic()
+    got = watch(lid_state, lambda a, b: b == ["closed"], seconds=WAIT * 1.5)
+    gap = (time.time() - wall) - (time.monotonic() - steady)
+    if gap > 3:
+        return "pass", f"the machine slept {int(gap)} s with the lid closed and came back"
+    if got is None:
+        return "fail", f"the lid never said closed in {WAIT * 1.5:.0f} s"
+    back = watch(lid_state, lambda a, b: b == ["open"], seconds=WAIT * 1.5)
+    return ("pass", "closed, then open") if back else ("fail", "said closed, never open again")
+
+
+def try_suspend():
+    before = suspends()
+    go = yes("Suspend the machine now? Wake it with the power key")
+    if not go:
+        return "skipped", "not wanted"
+    cmd = os.environ.get("VIKIX_SUSPEND", "loginctl suspend").split()
+    asleep = slept(lambda: subprocess.run(cmd, capture_output=True, timeout=15))
+    if asleep is None:
+        return "fail", f"asked to suspend, and it didn't in {WAIT:.0f} s"
+    after = suspends()
+    if before and after and after[1] > before[1]:
+        return "fail", f"the kernel counts a failed suspend, at {after[2] or 'no step named'}"
+    back = yes("Back. Are the screen, the keyboard and the network all there?")
+    if back is False:
+        return "fail", f"slept {asleep} s, something didn't come back"
+    return "pass", f"slept {asleep} s and came back" + ("" if back else " (not looked at)")
+
+
+def walk(wanted):
+    for part in wanted:
+        if part not in PARTS:
+            sys.exit(f"vikix hardware try: no part {part} (the parts: {', '.join(PARTS)})")
+    if not sys.stdin.isatty() and not os.environ.get("VIKIX_HARDWARE_ANSWERS"):
+        sys.exit("vikix hardware try asks as it goes: run it in a terminal")
+    STATE.mkdir(parents=True, exist_ok=True)
+    results = []
+    with tempfile.TemporaryDirectory() as tmp:
+        steps = {"brightness": try_brightness, "sound": lambda: try_sound(Path(tmp)), "mic": lambda: try_mic(Path(tmp)),
+                 "touchpad": try_touchpad, "lid": try_lid, "suspend": try_suspend}
+        for part in wanted or PARTS:
+            print(f"\n== {part}")
+            try:
+                verdict, detail = steps[part]()
+            except KeyboardInterrupt:
+                print()
+                verdict, detail = "skipped", "interrupted"
+            print(f"   {verdict}: {detail}")
+            results.append((part, verdict))
+            if verdict != "skipped":
+                with TRIED.open("a") as f:
+                    f.write("\t".join((part, verdict, time.strftime("%Y-%m-%d %H:%M"), kernel(), detail)) + "\n")
+    failed = [p for p, v in results if v == "fail"]
+    passed = [p for p, v in results if v == "pass"]
+    print(f"\n{len(passed)} passed, {len(failed)} failed, {len(results) - len(passed) - len(failed)} skipped"
+          + (f": {', '.join(failed)} failed" if failed else ""))
+    if not failed and len(passed) == len(PARTS) and yes("All of it works: keep today's parts as the machine working?"):
+        keep()
+    return 1 if failed else 0
+
+
+def tried():
+    last = tried_last()
+    if not last:
+        print("No walk yet: vikix hardware try")
+        return 0
+    for part in PARTS:
+        if part in last:
+            verdict, when, kern, detail = last[part]
+            other = "" if kern == kernel() else f"  (on kernel {kern}; it is {kernel()} now)"
+            print(f"{part:<11}{verdict:<6}{when}  {detail}{other}")
+        else:
+            print(f"{part:<11}not tried")
+    return 1 if any(v[0] == "fail" for v in last.values()) else 0
+
+
+def main(argv):
+    if argv and argv[0] in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        return 0
+    if not argv or argv == ["--json"]:
+        return show(as_json=bool(argv))
+    cmd, rest = argv[0], argv[1:]
+    if cmd == "keep" and not rest:
+        return keep()
+    if cmd == "try":
+        return walk(rest)
+    if cmd == "tried" and not rest:
+        return tried()
+    if cmd == "doctor" and not rest:
+        return doctor()
+    if cmd == "report":
+        here = Path(os.path.realpath(__file__)).parent.parent
+        os.execv(str(here / "installer/vikix-hwreport"), ["vikix-hwreport", *rest])
+    sys.exit("vikix hardware [keep|try [PART ...]|tried|report|--json] (vikix hardware help)")
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

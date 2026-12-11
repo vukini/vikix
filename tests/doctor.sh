@@ -10,7 +10,8 @@
 # --fix without --yes and without a terminal leaves everything as it is; a
 # link into another checkout is said, not counted; the records an update
 # kept are said; a checkout on no branch is a fault, a desk's commit tried
-# is said; help and a bad option.
+# is said; the hardware's line, well and with a part gone; help and a bad
+# option.
 
 set -euo pipefail
 export VIKIX_SWANK_PORT=9   # never the live desktop's Swank: vikix eval from a test goes nowhere
@@ -236,6 +237,21 @@ check "with why" grep -q ":: the night's tests didn't run (20261026-0330: the ma
 rm "$HOME/.local/state/vikix/tests/night"
 plain
 check "no night at all: nothing said: $out" no grep -q "night's tests" <<<"$out"
+
+echo "--- the hardware's line (vikix hardware doctor, a stand-in): said when well, a fault when a part is gone"
+plain
+check "without the command, nothing is said of hardware: $out" no grep -qi 'hardware' <<<"$out"
+printf '#!/bin/sh\n[ "$1" = doctor ] || exit 9\nif [ -e "%s/hw-gone" ]; then echo "hardware: input device Touchpad is gone (vikix hardware)"; exit 1; fi\necho "the hardware is all there, as kept 2026-12-01"\n' "$t" > "$v/bin/vikix-hardware"
+chmod +x "$v/bin/vikix-hardware"
+plain
+check "all there is said, not a fault: $code: $out" test "$code" = 0
+check "in its words" grep -q ':: the hardware is all there, as kept 2026-12-01' <<<"$out"
+: > "$t/hw-gone"
+plain
+check "a part gone is a fault: $code" test "$code" = 1
+check "named: $out" grep -q '!! hardware: input device Touchpad is gone (vikix hardware)' <<<"$out"
+check "and no fix is offered for it" no grep -q 'fix would' <<<"$out"
+rm "$t/hw-gone" "$v/bin/vikix-hardware"
 
 echo "--- help, and a bad option"
 out=$(doc help) && code=0 || code=$?

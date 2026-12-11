@@ -33,6 +33,7 @@ Every `vikix` command: its forms, what each does, and the files it keeps. This p
 - [vikix-font](#vikix-font): the one font file StumpWM draws its bar, menus and messages in
 - [vikix-gestures](#vikix-gestures): a three-finger swipe on the touchpad moves the focus
 - [vikix-grok](#vikix-grok): local task briefs and reviewed results for Grok Bot
+- [vikix-hardware](#vikix-hardware): is this machine's hardware still all there, and does it still work?
 - [vikix-hype](#vikix-hype): Hype, Markdown presentations with a visual slide editor
 - [vikix-idle](#vikix-idle): what happens when you leave the computer alone
 - [vikix-image](#vikix-image): open an image in nsxiv together with the rest of its folder
@@ -166,6 +167,7 @@ The everyday command.
 - `vikix backup [now]` — back up your home folder with restic (vikix backup help: setup, the drive plugged in; status, list, restore, check, card, doctor, off)
 - `vikix power [menu|set PROFILE]` — show or choose the kernel's power profile
 - `vikix firmware [update]` — firmware updates from LVFS (BIOS, Thunderbolt, ...): what's waiting, or install it (on AC power)
+- `vikix hardware [keep|try|tried|report]` — is the hardware all still there after a new kernel (against what you kept), and a walk of the parts that want hands (vikix hardware help)
 - `vikix fingerprint [on|off|enrol]` — a finger for sudo and the lock screen, where fprintd supports the reader
 - `vikix firewall [on|off|allow PORT|close PORT]` — the firewall (ufw): nothing comes in but SSH and the ports you allow
 - `vikix ledger [today|DATE|PROGRAM|on|off|status]` — what left the laptop, by program and destination (vikix ledger --help)
@@ -531,7 +533,7 @@ A running Nyxt takes the pages as new buffers in its window (Nyxt hands them ove
 
 Check the pieces are all there, and mend the plain faults.
 
-- `vikix doctor` — check the pieces are all there: the programs, the services, Vikix's links, the StumpWM image, Swank's password, your keys' folder, the manual and man pages, the plugins at their pin, the records an update kept, and the running desktop (vikix eval, the keys, the rules, the watcher). A fault with one safe answer ends with what --fix would do
+- `vikix doctor` — check the pieces are all there: the programs, the services, Vikix's links, the StumpWM image, Swank's password, your keys' folder, the manual and man pages, the plugins at their pin, the records an update kept, the hardware against what you kept, and the running desktop (vikix eval, the keys, the rules, the watcher). A fault with one safe answer ends with what --fix would do
 - `vikix doctor --fix [--yes]` — the same, mending each such fault as it is found: asked first, one by one (--yes answers yes to all); `DRY_RUN=1` prints what it would do instead of doing it
 
 What --fix mends is what has one safe answer and is Vikix's own: a link Vikix made that is broken, gone or points elsewhere (made again, what was there moved to NAME.vikix-bak.TIME), a runit service of services.list not enabled (sudo), `~/.slime-secret` or `~/.config/vikix/secrets` with the wrong mode (chmod, nothing read), the Info manual or the man pages older than the guides or the commands (install/40-config.sh run again, which makes them), and the plugins behind the pin (vikix plugin sync). Each check says so itself as it fails, so the plain run's last lines list exactly what --fix would do on this machine. Nothing of yours is touched beyond its mode: a missing program is vikix update's, a key in the wrong place is yours to move (vikix ai key), and a fault it only names is left to you.
@@ -743,6 +745,25 @@ Local task briefs and reviewed results for Grok Bot.
 Tasks are local, in `~/.local/share/vikix/grok/tasks.db` (private, backed up). `VIKIX_GROK_DIR` overrides that directory. Creating a task sends nothing; paste its prompt into Grok Bot and approve its local commands. The Bot returns summary, sources, artifacts, and questions as JSON. Sources and artifacts are HTTP(S) links, never automatically fetched or executed. States: queued, running, review, accepted, failed, cancelled. There is no automatic retry, remote API, service, or Office worker launched by this helper. A failed task remains readable; create a new task to retry it. Keep Grok's local execution policy at Ask every time. This helper is a handoff convention, not a sandbox around Grok's other local commands.
 
 Grok Bot comes as a .deb, an .rpm and an AppImage; Void has none of their tools, so install asks xAI's release list for the current .deb, unpacks its app folder (/opt/Grok Bot) with Python alone and links the program: nothing of the package runs while it is put in, and nothing outside your home is touched. Unpacked, it can't update itself: install again brings the release of the day. vikix add grok-bot is the same as a feature.
+
+## vikix-hardware
+
+Is this machine's hardware still all there, and does it still work?.
+
+- `vikix hardware` — the parts as the kernel has them now (sound, the touchpad and the other input devices, the backlight, the lid, the battery, sleep, Wi-Fi, Bluetooth, the camera, each device's driver) against what you kept: what is gone, what changed, what is new, and the kernel then and now
+- `vikix hardware keep` — keep what is there now as the machine working
+- `vikix hardware try [PART ...]` — walk the parts that want hands, a question each: brightness, sound, mic, touchpad, lid, suspend (all of them, or those named); each one's pass or fail is kept with the day and the kernel
+- `vikix hardware tried` — what the walks found, the last answer a part
+- `vikix hardware report` — the whole report, as the stick's installer saves it (vikix-hwreport)
+- `vikix hardware --json` — the parts now, what was kept and what differs, as data
+
+For after an update that brought a kernel, or when something stopped working: a part the kernel no longer finds is named in a second, instead of being met a week later in a meeting. vikix doctor says the same in one line, so every vikix update ends with it.
+
+Nothing is kept until you say so (vikix hardware keep), since only you know that all of it works; a walk that passes whole offers to keep. A thing plugged into USB that is gone is said, not counted: it may be unplugged. Bluetooth devices are left out, they come and go. A part that can't be read (no sound server in this shell) is left out of the comparison, never called gone.
+
+The walk changes nothing but the brightness you set with the keys, plays one tone, records three seconds it measures and deletes, and suspends only on your yes. It reads everything from /sys and /proc; it never needs sudo.
+
+It exits 1 when a part that was kept is gone, a device lost its driver, or a suspend failed since the machine started.
 
 ## vikix-hype
 

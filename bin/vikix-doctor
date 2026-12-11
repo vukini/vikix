@@ -5,7 +5,8 @@
 #                                the services, Vikix's links, the StumpWM
 #                                image, Swank's password, your keys' folder,
 #                                the manual and man pages, the plugins at
-#                                their pin, the records an update kept, and
+#                                their pin, the records an update kept, the
+#                                hardware against what you kept, and
 #                                the running desktop (vikix eval, the keys,
 #                                the rules, the watcher). A fault with one
 #                                safe answer ends with what --fix would do
@@ -261,6 +262,18 @@ EOF
   if [ "${#recs[@]}" -gt 0 ]; then
     rec=${recs[-1]}
     say "${#recs[@]} record(s) of the system before an update, the newest $(basename "$rec") (Vikix $(cat "$rec/version" 2>/dev/null || echo '?')): vikix update --back goes back to it (vikix rollback lists them)"
+  fi
+  # The hardware against what the user kept as the machine working (vikix
+  # hardware keep): a part the kernel no longer finds, a device with no
+  # driver, a suspend that failed. Nothing kept is said, not counted. Under
+  # a bound: it asks the sound server, which may not be there.
+  if [ -x "$VIKIX_DIR/bin/vikix-hardware" ]; then
+    local hw
+    if hw=$(timeout --kill-after=2s 15s "$VIKIX_DIR/bin/vikix-hardware" doctor 2>&1); then
+      [ -z "$hw" ] || say "$hw"
+    else
+      warn "${hw:-vikix hardware gave no answer}"; ok=0
+    fi
   fi
   # The night's run of the whole test set, on the machine Vikix is developed
   # on (.claude/night-tests): its one line, said either way, a night that

@@ -204,6 +204,9 @@
 #                            show or choose the kernel's power profile
 #   vikix firmware [update]   firmware updates from LVFS (BIOS, Thunderbolt, ...):
 #                         what's waiting, or install it (on AC power)
+#   vikix hardware [keep|try|tried|report]   is the hardware all still there after
+#                         a new kernel (against what you kept), and a walk of
+#                         the parts that want hands (vikix hardware help)
 #   vikix fingerprint [on|off|enrol]   a finger for sudo and the lock screen,
 #                         where fprintd supports the reader
 #   vikix firewall [on|off|allow PORT|close PORT]   the firewall (ufw): nothing
@@ -1163,6 +1166,7 @@ main() {
     restore)     shift; exec "$VIKIX_DIR/bin/vikix-versions" restore "$@" ;;
     power)       shift; exec "$VIKIX_DIR/bin/vikix-power" "$@" ;;
     firmware)    shift; exec "$VIKIX_DIR/bin/vikix-firmware" "$@" ;;
+    hardware)    shift; exec "$VIKIX_DIR/bin/vikix-hardware" "$@" ;;
     windows)     shift; exec "$VIKIX_DIR/bin/vikix-windows" "$@" ;;
     vm|vms)      shift; exec "$VIKIX_DIR/bin/vikix-vm" "$@" ;;
     steam)       shift; exec "$VIKIX_DIR/bin/vikix-steam" "$@" ;;

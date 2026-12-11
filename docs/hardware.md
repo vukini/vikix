@@ -23,6 +23,53 @@ channels: the package `wireless-regdb` has the file, and it is in Vikix's
 base since 0.72.100 (`vikix update` brings it to a machine installed
 before).
 
+## After a new kernel: is it all still there?
+
+A kernel update is the usual moment a laptop loses something: the
+touchpad, the microphone, a suspend that came back before. `vikix
+hardware` says so in a second instead of leaving you to meet it later.
+
+```sh
+vikix hardware          # the parts now, against what you kept
+vikix hardware keep     # keep today's parts as the machine working
+vikix hardware try      # walk the parts that want hands
+vikix hardware tried    # what the walks found
+vikix hardware report   # the whole report (vikix-hwreport)
+```
+
+`vikix hardware` reads what the kernel has now: the sound cards and what
+sound goes out of and comes in by, the input devices (the touchpad among
+them), the backlight, the lid, the battery, the sleep states, Wi-Fi,
+Bluetooth, the camera, and the driver each PCI device got. Once you have
+said `vikix hardware keep` on a day when all of it works, it compares:
+a part that is gone, a device left without its driver, or a suspend the
+kernel counts as failed since the machine started is a fault (`!!`, and
+it exits 1). What only changed is said without the marks: a USB mouse
+that isn't plugged in, a new device, another default output. A part it
+can't read from where it runs (no sound server in an SSH shell) is left
+out of the comparison, never called gone. Nothing is kept until you say
+so, since only you know that all of it works. `vikix doctor` carries the
+same finding as one line, so every `vikix update` ends with it.
+
+Some parts can be there and still not work, and those want hands.
+`vikix hardware try` walks them in a terminal, a question each:
+
+| Part | What it does | Passes when |
+|---|---|---|
+| `brightness` | asks you to press the brightness keys | the backlight's value moves |
+| `sound` | plays a tone for a second | you say you heard it |
+| `mic` | records three seconds, measures them, deletes them | the loudest moment is above a quiet room |
+| `touchpad` | asks you to move a finger on it | the pointer moves |
+| `lid` | asks you to close and open the lid | the lid says closed, then open (or the machine slept and came back) |
+| `suspend` | suspends, on your yes; you wake it | the machine slept, the kernel counts no failure, and you say all came back |
+
+`vikix hardware try mic lid` walks only those. Each answer is kept with
+the day and the kernel (`~/.local/state/vikix/hardware/tried.log`), and
+`vikix hardware tried` shows the last one a part, saying when it was on
+another kernel than today's. A walk that passes whole offers to keep the
+parts. It never needs sudo and changes nothing but the brightness you set
+yourself.
+
 ## Power profiles
 
 `vikix power` shows the current kernel profile and the profiles this machine supports. Choose one from **Super+m → System → Power profile**, or use:

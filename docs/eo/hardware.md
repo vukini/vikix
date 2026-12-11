@@ -19,6 +19,34 @@ nomas la dosieron. `regulatory.db failed` tie signifas, ke la Wi-Fi-radio
 estas en la zorgegaj mondaj agordoj kaj eble forlasas iujn 5 kaj 6 GHz
 kanaloĉojn: la paketo `wireless-regdb` enhavas la dosieron, kaj ĝi estas en la baza instalado de Vikix ekde 0.72.100 (`vikix update` aldonas ĝin al maŝino instalita antaŭe).
 
+## Post nova kerno: ĉu ĉio ankoraŭ estas tie?
+
+Ĝisdatigo de la kerno estas la kutima momento, kiam tekkomputilo perdas
+ion: la tuŝplaton, la mikrofonon, la dormon. `vikix hardware` diras tion
+en sekundo.
+
+```sh
+vikix hardware          # la partoj nun, kompare kun tio, kion vi konservis
+vikix hardware keep     # konservi la hodiaŭajn partojn kiel la funkciantan maŝinon
+vikix hardware try      # trairi la partojn, kiuj bezonas manojn
+vikix hardware tried    # kion la trairoj trovis
+vikix hardware report   # la tuta raporto (vikix-hwreport)
+```
+
+Post `vikix hardware keep`, en tago kiam ĉio funkcias, ĝi komparas: parto
+malaperinta, aparato sen sia pelilo, aŭ dormo, kiun la kerno kalkulas
+malsukcesa, estas eraro (`!!`, elirkodo 1). Kio nur ŝanĝiĝis (USB-muso ne
+enŝovita, nova aparato) estas dirata sen la signoj. Parto nelegebla de tie,
+kie ĝi ruliĝas, estas ellasata, neniam nomata malaperinta. `vikix doctor`
+diras la samon en unu linio, do ĉiu `vikix update` finiĝas per ĝi.
+
+`vikix hardware try` trairas en terminalo la partojn, kiuj povas esti tie
+kaj tamen ne funkcii: `brightness` (la klavoj de heleco), `sound` (tono),
+`mic` (tri sekundoj mezurataj kaj forigataj), `touchpad`, `lid` (la
+kovrilo) kaj `suspend` (dormo, nur post via jes). Ĉiu respondo estas
+konservata kun la tago kaj la kerno; `vikix hardware tried` montras la
+lastan por ĉiu parto. Ĝi neniam bezonas sudo.
+
 ## ASUS ROG Flow Z13 (2025), GZ302EA
 
 Instalita de la USB-stango de Vikix (0.72.97) la 2026-10-18: kerno 6.18.57,
