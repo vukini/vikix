@@ -331,6 +331,11 @@ if command -v Xvfb >/dev/null && command -v rofi >/dev/null && command -v xdotoo
   # counts as ready; a machine-wide pgrep sent keys before our menu existed.
   # A process can exist before its menu is mapped. Wait for that window
   # with bounded X requests; ordinary focus needs a window manager.
+  # rofi runs once a runtime folder (its pid file, rofi.pid): with the
+  # machine's own folder, any rofi up at that moment (another test's, the
+  # user's Super+Space) turned this one away and nothing opened, 19 of the
+  # 29 flakes on record by 2026-12-11. So the pick gets a folder of its own.
+  mkdir -p "$t/rofi-run"; chmod 700 "$t/rofi-run"
   rofi_wait() {
     DISPLAY=":$n" timeout --kill-after=2s 20s python3 - "$pick" "$@" <<'PYROFI'
 from pathlib import Path
@@ -375,7 +380,7 @@ PYROFI
   }
   for way in Return ctrl+Return; do
     : > "$t/opened"
-    DISPLAY=":$n" timeout --kill-after=3s 30s python3 "$here/bin/vikix-docs" pick >"$t/pick-out" 2>"$t/pick-errors" &
+    DISPLAY=":$n" XDG_RUNTIME_DIR="$t/rofi-run" timeout --kill-after=3s 30s python3 "$here/bin/vikix-docs" pick >"$t/pick-out" 2>"$t/pick-errors" &
     pick=$!
     ui_pids+=("$pick")
     if rofi_wait rofi -dmenu -p docs; then

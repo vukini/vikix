@@ -303,7 +303,10 @@ at = args.index('-modes') + 1
 args[at] = args[at].replace(os.environ['PALETTE_TEST_REAL_PALETTE'] + ' --rofi',
                           str(Path(__file__).with_name('palette-mode')) + ' --rofi')
 time.sleep(float(os.environ['PALETTE_TEST_START_DELAY']))
-os.execv(os.environ['PALETTE_TEST_REAL_ROFI'], [os.environ['PALETTE_TEST_REAL_ROFI'], *args])
+# rofi runs once a runtime folder: a pid file of this test's own, or any
+# rofi up elsewhere on the machine turns this one away (see tests/docs.sh).
+os.execv(os.environ['PALETTE_TEST_REAL_ROFI'],
+         [os.environ['PALETTE_TEST_REAL_ROFI'], *args, '-pid', str(state / 'rofi.pid')])
 PYROFI
   chmod +x "$t/path/rofi" "$t/path/palette-mode"
   printf '#!/bin/sh\nexit 0\n' > "$t/path/notify-send"; printf '#!/bin/sh\n[ "$1" = is-paused ] && echo false\nexit 0\n' > "$t/path/dunstctl"

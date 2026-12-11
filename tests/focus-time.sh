@@ -109,7 +109,10 @@ check "nonsense is refused, nothing started: '$(field)'" test -z "$(field)"
 
 check "the menu has it under Notifications, 25 and 50, and an agent may run it" \
   bash -c "[ \"\$(bash '$here/lib/registry.sh' agent | grep -c focus-time)\" = 1 ] && [ \"\$(bash '$here/lib/registry.sh' menu | grep -c 'Focus time')\" = 2 ]"
-check "what is this knows the field, with its card" bash -c "[ -f '$here/config/what/focus.md' ] && [ \"\$(ask '(princ (vikix-what-field-shows \"focus\"))')\" = '' ]"
+# Asked here, not inside bash -c: ask is this shell's function, and there it
+# was "command not found", so the check passed on nothing.
+shows=$(ask '(princ (vikix-what-field-shows "focus"))')
+check "what is this knows the field, with its card: '$shows'" bash -c '[ -f "$1/config/what/focus.md" ] && [ -z "$2" ]' _ "$here" "$shows"
 check "nothing went wrong in the desktop meanwhile" test -z "$(ls "$home/.local/state/vikix/errors/" 2>/dev/null || true)"
 
 [ "$fail" = 0 ] && echo "focus-time: 25 minutes with do not disturb on by itself, counted down, then a break of 5, each said; stopped by the entry with do not disturb put back; do not disturb already on left on; 50 and a break of 10; a number of your own; off; nonsense refused; the menu, the agent, the card"
