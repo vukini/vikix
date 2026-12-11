@@ -92,7 +92,7 @@ user.lisp loads after this file."
      "gselect" "gmove" "vikix-send" "grouplist" "vikix-workspace-step" "vikix-workspace-carry")
     ("Notifications" "dunstctl" "vikix-notifications" "vikix-quiet" "vikix-focus-time")
     ("Screenshots & recording" "vikix-screenshot" "vikix-record" "vikix-capture")
-    ("Sound & screen" "vikix-volume" "vikix-osd" "vikix-nightlight" "vikix-screens-pick" "vikix-bar")
+    ("Sound & screen" "vikix-volume" "vikix-osd" "vikix-nightlight" "vikix-screens-pick" "vikix-hold-screens" "vikix-bar")
     ("System" "vikix-menu" "vikix-keys" "vikix-rescue" "vikix-why" "vikix-what" "vikix-docs" "vikix-keys-card" "vikix-prefix-keys" "vikix-pick-theme"
      "vikix-lock" "vikix-power" "vikix-awake" "vikix-drives"
      ;; The drawer is here, not with the windows: one key more there takes the

@@ -160,16 +160,18 @@ when several do: (XBEG XEND YBEG YEND ID ARGS), or nil."
 (defun vikix-mode-line-groups (ml)
   "The workspaces that have windows, plus the current one, in order.
 All nine always exist, so listing them all would say nothing. A hidden one
-(\".drawer\", where the drawer's windows wait) is never listed."
+(\".drawer\", where the drawer's windows wait) is never listed. While the
+other screens are held (hold.lisp) it says so after them."
   (let ((current (mode-line-current-group ml)))
-    (format nil "~{~a~^ ~}"
+    (format nil "~{~a~^ ~}~:[~; (screens held)~]"
             (loop for group in (non-hidden-groups (sort-groups (mode-line-screen ml)))
                   when (or (eq group current) (group-windows group))
                     collect (vikix-ml-clickable
                              :ml-on-click-switch-to-group (group-name group)
                              (if (eq group current)
                                  (format nil "[~a]" (group-name group))
-                                 (group-name group)))))))
+                                 (group-name group))))
+            *vikix-holds*)))
 
 (defun vikix-mode-line-volume (ml)
   "The volume, from *vikix-volume* (commands.lisp); nothing without sound."

@@ -243,7 +243,7 @@ for f in "${files[@]}"; do
     # rescue (and times, soak) run alone, holding every other run on the
     # machine back, so they come only when the change reaches them: what
     # rescue.lisp, errors.lisp and the loader do (below), never a layer file.
-    config/stumpwm/*) add lisp errors menu rules viri main drawer keys registry maps why what gather workspaces refile office focus reload resume palette used events focus-time ;;
+    config/stumpwm/*) add lisp errors menu rules viri main drawer hold keys registry maps why what gather workspaces refile office focus reload resume palette used events focus-time ;;
   esac
   case $f in
     config/stumpwm/vikix/rescue.lisp|config/stumpwm/vikix/errors.lisp|config/stumpwm/init.lisp|bin/vikix-rescue|bin/vikix-lock) add rescue ;;
