@@ -20,6 +20,9 @@
 #                          focused window, in rofi (Super+Alt+x): open it,
 #                          copy its path, compress, extract, shrink, yours;
 #                          one that changes files is a plan to review first
+#   vikix esploro open [--new] [FOLDER]
+#                          esploro, with Emacs started first when none is
+#                          running, and said on screen (Super+e runs this)
 #   vikix esploro try [CLONE]
 #                          your clone's commit (~/src/esploro) on the desktop
 #                          now: built, linked, the running Emacs reloaded; no
@@ -311,6 +314,48 @@ cmd_menu() {
   return 0
 }
 
+# A daemon of yours, answering or still loading its config (as at login).
+emacs_there() { pgrep -u "$(id -u)" -f '^([^ ]*/)?emacs[^ ]* .*--(fg-)?daemon' >/dev/null 2>&1; }
+
+emacs_answers() { timeout 5 emacsclient --alternate-editor=false -e t >/dev/null 2>&1; }
+
+# vikix esploro open: Esploro's window is in Emacs, which the session starts
+# once, at login. Quit since, Super+e did nothing and said nothing. Esploro
+# is asked first, so nothing is slower while Emacs is there.
+cmd_open() {
+  local es log="$LOGS/emacs-start.log" code n
+  es=$(command -v esploro) || { notify-send "Esploro" "Esploro isn't installed: vikix add esploro"; return 1; }
+  "$es" "$@" && return 0
+  code=$?
+  # Emacs is there, so it's something else (a folder that's gone).
+  emacs_answers && return "$code"
+  mkdir -p "$LOGS"
+  # One at a time: a second press while Emacs starts must not start another.
+  exec 9> "$VIKIX_STATE/emacs-start.lock"
+  flock -n 9 || return 0
+  if emacs_there; then
+    notify-send "Esploro" "Emacs isn't answering yet: Esploro opens when it does"
+    for ((n = 0; n < ${VIKIX_EMACS_WAIT:-60}; n++)); do
+      emacs_answers && break
+      emacs_there || break
+      sleep 1
+    done
+    if ! emacs_answers; then
+      notify-send -u critical "Esploro" "Emacs doesn't answer, so Esploro can't open: emacs-restart in a terminal starts it again"
+      return 1
+    fi
+  else
+    notify-send "Esploro" "Emacs wasn't running: starting it, then Esploro opens"
+    # --daemon comes back once the config is loaded. The lock isn't Emacs's
+    # to keep (9>&-): it would hold it for as long as it lives.
+    if ! ( cd "$HOME" && emacs --daemon ) > "$log" 2>&1 9>&-; then
+      notify-send -u critical "Esploro" "Emacs didn't start, so Esploro can't open: $(markup_escape "$log") says why"
+      return 1
+    fi
+  fi
+  "$es" "$@"
+}
+
 cmd_uninstall() {
   # The link only while it's still ours: never your own esploro (make install).
   if [ -L "$BIN/esploro" ] && [ "$(readlink "$BIN/esploro")" = "$OPT/esploro" ]; then
@@ -334,8 +379,9 @@ case ${1:-} in
   status)    cmd_status ;;
   doctor)    cmd_doctor ;;
   menu)      cmd_menu ;;
+  open)      shift; cmd_open "$@" ;;
   try)       shift; cmd_try "${1:-}" ;;
   uninstall) cmd_uninstall ;;
   -h|--help|help) sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//' ;;
-  *) die "vikix esploro: setup, status, doctor, menu, try, uninstall" ;;
+  *) die "vikix esploro: setup, status, doctor, menu, open, try, uninstall" ;;
 esac

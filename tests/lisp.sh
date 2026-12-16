@@ -207,7 +207,7 @@ cat > "$t/check.lisp" <<EOF
       '(("s-w"      "exec firefox"            nil nil)      ; one of the six main apps
         ("s-P"      "exec vikix-project pick" nil t)        ; another app on Super+Shift
         ("s-M-p"    "exec vikix-project pick" nil nil)
-        ("s-M-E"    "exec esploro --new"      nil nil)
+        ("s-M-E"    "exec vikix-esploro open --new" nil nil)
         ("s-g"      "toggle-gaps"             nil t)        ; a switch on plain Super
         ("s-C-g"    "toggle-gaps"             nil nil)
         ("s-C-w"    "exec firefox"            nil t)        ; an app on Super+Ctrl

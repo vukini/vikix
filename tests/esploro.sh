@@ -176,6 +176,64 @@ check "the Apps menu should offer Esploro once it's here, by the command its key
   grep -q '"Files: Esploro, the Lisp file explorer" vikix-esploro "~/.local/bin/esploro")' "$here/config/stumpwm/vikix/commands.lisp"
 check "vikix update should build a moved pin" grep -q 'is_chosen esploro' "$here/bin/vikix"
 
+# --- Emacs not running: open starts it ------------------------------------------
+# A made-up Emacs: $t/emacs-up is one that answers, $t/emacs-loading one that
+# is there and doesn't yet. pgrep is a stand-in, or it would see the real one.
+check "Super+e should go through open, which starts Emacs" \
+  grep -q '(run-shell-command "vikix-esploro open")' "$here/config/stumpwm/vikix/commands.lisp"
+check "a new window should too" grep -q ':run "exec vikix-esploro open --new" :key "s-M-E"' "$here/config/stumpwm/vikix/registry.lisp"
+o="$t/open"; mkdir -p "$o"
+printf '#!/bin/sh\necho "esploro $*" >> %q\n[ -e %q ] && [ ! -e %q ]\n' "$calls" "$t/emacs-up" "$t/folder-gone" > "$o/esploro"
+printf '#!/bin/sh\n[ -e %q ]\n' "$t/emacs-up" > "$o/emacsclient"
+printf '#!/bin/sh\n[ -e %q ] || [ -e %q ]\n' "$t/emacs-up" "$t/emacs-loading" > "$o/pgrep"
+printf '#!/bin/sh\necho "notify-send $*" >> %q\n' "$calls" > "$o/notify-send"
+# Emacs: takes a moment, and leaves a daemon behind, as the real one does.
+cat > "$o/emacs" <<EOF
+#!/bin/sh
+echo "emacs \$*" >> "$calls"
+[ -e "$t/emacs-broken" ] && { echo "a config error"; exit 1; }
+sleep 1
+touch "$t/emacs-up"
+sleep 5 > /dev/null 2>&1 &
+EOF
+chmod +x "$o/"*
+opens() { PATH="$o:$PATH" VIKIX_EMACS_WAIT=${wait_s:-10} es open "$@"; }
+
+touch "$t/emacs-up"; : > "$calls"
+opens --new /tmp || { echo "FAIL: open should work with Emacs there"; fail=1; }
+check "with Emacs there, open should only run esploro, with its words: $(cat "$calls")" test "$(cat "$calls")" = "esploro --new /tmp"
+
+touch "$t/folder-gone"; : > "$calls"
+if opens /nowhere; then echo "FAIL: esploro's own failure should be open's"; fail=1; fi
+check "a failure with Emacs there should start no Emacs" test -z "$(grep '^emacs' "$calls" || true)"
+rm -f "$t/folder-gone"
+
+rm -f "$t/emacs-up"; : > "$calls"
+opens & first=$!
+sleep 0.5; opens || true          # pressed again while Emacs starts
+wait "$first" || { echo "FAIL: open should start Emacs and then Esploro"; fail=1; }
+check "one Emacs should be started, however often the key is pressed: $(cat "$calls")" test "$(grep -c '^emacs --daemon' "$calls")" = 1
+check "it should say it is starting Emacs" grep -q "notify-send Esploro Emacs wasn't running" "$calls"
+check "Esploro should be opened once Emacs is there" test "$(tail -n 1 "$calls")" = "esploro "
+check "the daemon shouldn't keep the lock" flock -n "$VIKIX_STATE/emacs-start.lock" true
+
+rm -f "$t/emacs-up"; touch "$t/emacs-loading"; : > "$calls"
+( sleep 2; touch "$t/emacs-up" ) & loading=$!
+opens || { echo "FAIL: open should wait for an Emacs still loading"; fail=1; }
+wait "$loading"
+check "an Emacs still loading should be waited for, not doubled" test -z "$(grep '^emacs' "$calls" || true)"
+check "and Esploro opened then" test "$(tail -n 1 "$calls")" = "esploro "
+
+rm -f "$t/emacs-up"; : > "$calls"
+if wait_s=1 opens; then echo "FAIL: an Emacs that never answers should fail"; fail=1; fi
+check "an Emacs that never answers should be said" grep -q "notify-send -u critical Esploro Emacs doesn't answer" "$calls"
+
+rm -f "$t/emacs-loading"; touch "$t/emacs-broken"; : > "$calls"
+if opens; then echo "FAIL: an Emacs that doesn't start should fail"; fail=1; fi
+check "an Emacs that doesn't start should be said, with its log" grep -q "critical Esploro Emacs didn't start.*emacs-start.log" "$calls"
+check "the log should have why" grep -q "a config error" "$VIKIX_STATE/logs/emacs-start.log"
+rm -f "$t/emacs-broken"
+
 # --- The rofi door: Super+Alt+x -----------------------------------------------------
 check "Super+Alt+x should open Esploro's commands in rofi" grep -q ':run "exec vikix-esploro menu" :key "s-M-x"' "$here/config/stumpwm/vikix/registry.lisp"
 check "the reload should load Esploro's loader (embark's , and J) even before Esploro is opened" grep -q 'esploro-loaddefs' "$here/bin/vikix-esploro"

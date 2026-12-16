@@ -844,13 +844,14 @@ steam, cli-extras and esploro. Each shows once its program is here.")
 one here; PCManFM where Esploro isn't installed (vikix add esploro).
 Each workspace can have its own (an Emacs frame titled Esploro); one on
 another workspace is left there. The esploro command opens a new one
-through Emacs's server, and asks StumpWM which workspace it's for."
+through Emacs's server, and asks StumpWM which workspace it's for;
+vikix-esploro open starts Emacs first when it isn't running."
   (if (probe-file (merge-pathnames ".local/bin/esploro" (user-homedir-pathname)))
       (let ((here (find "Esploro" (group-windows (current-group))
                         :key #'window-title :test #'string=)))
         (if here
             (group-focus-window (current-group) here)
-            (run-shell-command "esploro")))
+            (run-shell-command "vikix-esploro open")))
       ;; Without Esploro, Super+e is still the files.
       (run-shell-command "pcmanfm")))
 

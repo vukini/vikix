@@ -598,6 +598,7 @@ Esploro, Vid's file explorer.
 - `vikix esploro status`
 - `vikix esploro doctor` — is it built at the pin, linked, the folder program, answering Show in folder, loaded in Emacs (vikix doctor runs this when you have the feature)
 - `vikix esploro menu` — Esploro's file commands for the file behind the focused window, in rofi (Super+Alt+x): open it, copy its path, compress, extract, shrink, yours; one that changes files is a plan to review first
+- `vikix esploro open [--new] [FOLDER]` — esploro, with Emacs started first when none is running, and said on screen (Super+e runs this)
 - `vikix esploro try [CLONE]` — your clone's commit (`~/src/esploro`) on the desktop now: built, linked, the running Emacs reloaded; no GitHub. Kept by updates while it's newer than the pin; a release whose pin passes it takes over
 - `vikix esploro uninstall` — removes it (vikix remove esploro)
 

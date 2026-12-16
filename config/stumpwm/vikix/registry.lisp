@@ -233,7 +233,7 @@ of registry.lisp says what each is). A mistake is an error as the file loads."
 (define-vikix-command pcmanfm "Files in PCManFM"
   :run "exec pcmanfm" :key "s-M-e")
 (define-vikix-command files-new "Files in a new Esploro window, beside the others"
-  :run "exec esploro --new" :key "s-M-E")
+  :run "exec vikix-esploro open --new" :key "s-M-E")
 (define-vikix-command files-reveal "Reveal the file behind this window, in Esploro"
   :run "exec esploro reveal" :key "s-M-r")
 (define-vikix-command files-commands "Esploro's commands for the file behind this window, in rofi"
