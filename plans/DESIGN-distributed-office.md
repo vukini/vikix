@@ -3,6 +3,8 @@
 **Status:** Conceptual design, approved direction, not implemented. **Date:** 2026-10-22.  
 **Owner:** User. **Scope:** Architecture and phased plan; no runtime or deployment changes authorized by this document.
 
+> **2026-12-16, parked** (`plans/DESKTOP-1.0.md`, "Review of 2026-12-16"). The Manager and the departments: dropped from what Vikix would build. Claude Code's projects and workflows and ChatGPT's dots go straight for them, and the Office's log shows its queue used twice and its priorities once, so a manager above them would manage nothing. What stays true whatever is built is the *autonomy policy chosen 2026-10-22* below (research proposes, engineering works from an approved contract, operations only observes, every release has a human's yes) and *Security and identity boundaries*, which gates A and B build in their own small forms: `vikix agent --confine`, strict checks, an approval tied to a commit. Take it up again if two machines really share one Office.
+
 ## Vision and non-negotiable constraints
 
 The Vikix Office becomes an intelligent, local-first organization rather than only an agent-status dashboard. One logical Office manages goals, ideas, research, plans, work, machines, evidence, decisions and outcomes across X1 Carbon, ROG Z13, later always-on compute and optional Vikix Cloud. It can manage engineering, research, knowledge and systems operations, and potentially other separately authorized projects.

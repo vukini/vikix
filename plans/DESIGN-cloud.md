@@ -6,6 +6,8 @@ An idea of Vid's, written down 2026-10-09 and kept here as he gave it, for a des
 
 *2026-10-15: added [Vid’s development handoff](VIKIX_CLOUD_HANDOFF.md), with phased acceptance criteria, project-transfer safeguards and later product context. Its initial implementation prompts predate the shipped node commands above; TODO 117 remains the current work list, with explicit project transfer and the real VPS trial still open.*
 
+*2026-12-16 (`plans/DESKTOP-1.0.md`, "Review of 2026-12-16"): stays parked, outside Desktop 1.0. "The cloud node can keep an agent working after the laptop is closed" is something the vendors sell now, each for its own agent; what is left as the reason for a node is a Void machine of one's own, with one's own tools and files. Weigh the product with that in mind if it is taken up.*
+
 ---
 
 ## Core idea

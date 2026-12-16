@@ -8,6 +8,55 @@ Stop measuring progress by the number of features. Make Vikix (1) a desktop trus
 
 **Priority rule:** work required for a Desktop 1.0 acceptance gate takes precedence over new applications, runtimes, courses, experiments, publishing or music features. Critical security/regression fixes may interrupt any phase. Do not silently discard existing TODOs; move unrelated work to the optional backlog below. Do not deploy unverified main commits merely to make progress on the milestone.
 
+## Review of 2026-12-16
+
+Vid asked, before more work on 1.0, whether the plans still make sense now that Anthropic, OpenAI and xAI ship so much of the same, and whether the Office does. This section holds the evidence; the notes dated 2026-12-16 in `TODO.md` and the designs are its verdicts. They are notes: nothing was deleted, struck or renumbered, and a decision of Vid's recorded elsewhere stands until he changes it.
+
+**The verdict: the Office is the gate the agents' work passes through, not the manager of the agents.** The vendors now ship the managing (sessions, lists, worktrees, messages, the phone), each for its own agents. What none of them ships is one set of rules, one record, one tester and one release for all of them, on Void. Finish that half; stop building the other.
+
+**What the vendors have** (read in their own documentation that day, not tried on Void):
+
+- *Claude Code:* [five ways to run agents in parallel](https://code.claude.com/docs/en/agents) (subagents, agent view, teams, workflows, projects), in each of which "the workers are Claude sessions"; worktrees; messages between sessions; [Remote Control](https://code.claude.com/docs/en/remote-control), a local session continued from the phone, with its permission prompts and questions; `claude agents --json`, the [supported way](https://code.claude.com/docs/en/agent-view) for another program to read a session's state (`busy`, `waiting`, `idle`, and what it waits for). Its Bash sandbox, by its own page, ["isn't a security boundary"](https://code.claude.com/docs/en/sandboxing).
+- *Codex:* `codex agents`, `codex queue`, [hooks](https://learn.chatgpt.com/docs/hooks), [worktrees](https://learn.chatgpt.com/docs/environments/git-worktrees), a [sandbox](https://learn.chatgpt.com/docs/sandboxing). [From the phone](https://learn.chatgpt.com/docs/remote-connections) the documented hosts are macOS and Windows; the CLI has an experimental `remote-control`, not looked into.
+- *Grok Build* (a terminal agent, not the Grok Bot of `DESIGN-grok.md`): [worktrees](https://docs.grok.com/build/features/worktrees), [headless runs and ACP](https://docs.grok.com/build/cli/headless-scripting), [hooks](https://docs.grok.com/build/features/hooks), a [sandbox](https://docs.grok.com/build/features/sandbox).
+- *The desktop apps:* neither [ChatGPT's for Linux](https://learn.chatgpt.com/docs/linux/linux-app) nor [Claude's](https://code.claude.com/docs/en/desktop) lists Void, and ChatGPT's has no computer use on Linux yet.
+
+**What the Office's own log says** (2026-10 to 2026-12-16, the dev machine):
+
+| Part | Recorded |
+|---|---|
+| Test runs at desks | 399, of which 145 failed (the machine's load among the causes) |
+| Work sent back; released | 41; 37 |
+| Tasks queued; a priority set; handed to another provider | 2; 1; 1 |
+| The Office opened from the menu since 2026-10-18 (Emacs and the terminal aren't counted) | 5 |
+| Keys of the desks' map (`Super+Alt+d`) never pressed since 2026-10-18 | 10 |
+
+The checking is used; the managing hardly is.
+
+**Plan by plan:**
+
+| Plan | Verdict |
+|---|---|
+| Gates A and D; `DESIGN-ci.md`, `DESIGN-dependable.md`, `DESIGN-security.md` | Keep, first |
+| TODO 115, the task board | Shrink: phase 6's recovery, and the history it has |
+| TODO 119, orchestration | Shrink to two rules: a skipped or empty test is never a pass; an approval belongs to one exact commit |
+| `DESIGN-accelerators.md` | Keep the release queue (2) and a small morning brief (3, TODO 100); drop what is left of 1, 4 and 7; 5, 6, 8 and 9 are the desktop's, after 1.0 |
+| TODO 97, the office live | Keep the "needs you" count in the bar; drop a permission list for each agent |
+| TODO 99, file locks | Drop |
+| `DESIGN-distributed-office.md` | Park; drop the Manager and the departments; its autonomy policy stays Vid's |
+| `DESIGN-phone.md` (TODO 13) | Remote Control for a week first; the bridge only for what that leaves |
+| `DESIGN-openclaw.md`, Hermes | Drop |
+| `DESIGN-grok.md` | Its "never a worker" is true of Grok Bot only; Grok Build could be one |
+| `DESIGN-cloud.md` (TODO 117) | Stay parked |
+| `DESIGN-remote.md`, TODO 16 to 18 | Keep R1 to R3; the extended display (R4) out of 1.0 |
+| TODO 19 and 102 | One item: 102, with export as its form |
+| TODO 21, mail, documents, investing | Look again before building: the vendors' connectors reach mail; Vid's rule of a local model for business mail decides |
+| The rules, `why`, `what`, restore, the door | Keep, after 1.0: this is what no vendor makes |
+
+**Next, in order:** gate B as the four items noted under it; Claude Code's state read from `claude agents --json` (TODO 97); the week with Remote Control; then gate A, where most of what is left wants the real machines.
+
+**Not looked at:** the music, Cuis, site, docs, publishing and tutorial plans, which 1.0 puts off already.
+
 ## Critical path (ordered; each gate has evidence)
 
 ### A. Trust the desktop — P0
@@ -37,6 +86,14 @@ Dependencies: none. This gate comes before increasing unattended agent autonomy.
 
 **Dependency:** A's release gates and isolation/security foundations.
 
+*2026-12-16 (the review above):* proposed as this gate's whole scope, four items; the boxes below stay as they were until Vid cuts them:
+1. *Strict checks:* no runner, an empty selection, a skipped required test or a stale result is never a pass (TODO 119, phase 1's first milestone).
+2. *An approval tied to a commit:* what was approved is one exact candidate; a rebase or a change asks again (119, phase 4's core). Unattended releases take the same road.
+3. *A release queue that can't stall silently:* it says what it waits for and why, and a night's failure is there in the morning (`DESIGN-accelerators.md` 2, TODO 100).
+4. *An interrupted worker recovered:* a crash, a reboot or a usage limit leaves a task that says so and can be taken up, never launched twice (TODO 115, phase 6).
+
+Left out by it: agents proposing tasks, graph revisions and downstream invalidation, learning proposals. The dogfood item below stays as the proof of all four.
+
 - [ ] Finish Office TODO 115 phases 5–6: proposals and provider handoffs, crash recovery, complete task history and comprehensive tests.
 - [ ] Implement TODO 119's versioned task contracts and executable acceptance gates with immutable evidence; reject weak/skipped checks.
 - [ ] Record durable attempts, dependency edges, bounded retries and invalidation of affected downstream work.
@@ -50,9 +107,9 @@ Dependencies: none. This gate comes before increasing unattended agent autonomy.
 
 **Dependency:** A's secure access and recovery baseline. This is local/personal-device work, **not Vikix Cloud**.
 
-- [ ] Implement `plans/DESIGN-remote.md` R0–R5 incrementally: secure SSH and encrypted private-network access; control X1's existing StumpWM session from Zog on LAN and from another network; lid-closed/headless behavior. Extended display is explicitly **experimental** and must not be represented as the same as desktop mirroring.
-- [ ] Add configuration portability: TODO 19 export/import and/or TODO 102 declarative `desktop.toml` + `vikix apply`, with dry-run, safe ownership semantics and secret exclusion.
-- [ ] Add opt-in file sync and phone integration where it meaningfully improves continuity (TODO 16–18); avoid inventing a custom sync protocol.
+- [ ] Implement `plans/DESIGN-remote.md` R0–R5 incrementally: secure SSH and encrypted private-network access; control X1's existing StumpWM session from Zog on LAN and from another network; lid-closed/headless behavior. Extended display is explicitly **experimental** and must not be represented as the same as desktop mirroring. *2026-12-16:* R1 to R3 are the gate's; R4, the extended display, proposed as outside 1.0.
+- [ ] Add configuration portability: TODO 19 export/import and/or TODO 102 declarative `desktop.toml` + `vikix apply`, with dry-run, safe ownership semantics and secret exclusion. *2026-12-16:* one item, TODO 102, with 19's export as its form.
+- [ ] Add opt-in file sync and phone integration where it meaningfully improves continuity (TODO 16–18); avoid inventing a custom sync protocol. *2026-12-16:* for the agents on the phone, try Claude Code's Remote Control before building anything (`DESIGN-phone.md`'s note).
 - [ ] Validate reconnection after sleep, network changes and power loss; never expose public VNC or SSH by default.
 
 **Pass evidence:** X1 controlled from Zog on same LAN and remote network, authenticated/authorized; configuration reproduced on a fresh machine; data sync conflict/recovery scenario documented.

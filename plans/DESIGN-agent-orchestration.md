@@ -4,6 +4,8 @@ A graph decides which work exists and what must precede it. A worker loop produc
 
 Drafted 2026-10-13 for TODO item 119, continuing Vid's *Assess Vikix Fit* brief. This is proposed work, except for the existing pieces identified below. Decisions marked *decided here* are implementation defaults for Vid to overturn. As in the other designs, remove what ships from the remaining work and date changes. No new agent runtime, provider-specific orchestrator or second Office is needed.
 
+> **2026-12-16, shrunk** (`plans/DESKTOP-1.0.md`, "Review of 2026-12-16"). Two rules of this design are Desktop 1.0's, and worth having without the rest: *strict checks* (section 10, phase 1's first milestone: no runner, an empty selection, a missing required test, a dirty or stale check, or an agent's own tick never advances a task) and *an approval bound to its candidate* (section 7: the commit, its base and what it would do; any change asks again). Parked: graph revisions and the invalidation of descendants, per-case progress and ETA confidence, and all of section 8, the learning. Claude Code's workflows run graphs of its own agents now; what no vendor does is hold the result to this repository's tests.
+
 ## 1. Where this fits
 
 Reviewed against main at `f13b8e61a835f2fcff128f4f1e334dcb060b0315` (0.72.66), including the six references requested in the brief and the implementing runner, tester and release code. The designs describe different dates; a proposed feature in one is not proof it shipped.
