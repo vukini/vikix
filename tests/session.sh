@@ -18,7 +18,15 @@ unset VIKIX_AGENT VIKIX_DIR VIKIX_STATE   # the desktop session's: from an agent
 unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME XDG_STATE_HOME XDG_RUNTIME_DIR SSH_AUTH_SOCK
 here=$(cd "$(dirname "$0")/.." && pwd)
 t=$(mktemp -d)
-trap 'rm -rf "$t"' EXIT
+# What the session started in the background may still write into the home
+# for a moment after it ended, and rm then finds a folder it emptied full
+# again: so again, for five seconds (by full path: the PATH below is in $t).
+clean() {
+  local i
+  for ((i = 0; i < 25; i++)); do /bin/rm -rf "$t" 2>/dev/null && return 0; /bin/sleep 0.2; done
+  /bin/rm -rf "$t"
+}
+trap clean EXIT
 fail=0
 check() { "${@:2}" || { echo "FAIL: $1"; fail=1; }; }
 export HOME="$t/home"
