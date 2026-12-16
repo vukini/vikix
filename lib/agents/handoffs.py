@@ -801,6 +801,12 @@ def note_session(sid):
         pass
 
 
+def confined(pid):
+    """Whether the agent PID runs in the sandbox of vikix agent --confine:
+    seen in its parent, which is bubblewrap, never taken from a note."""
+    return os.path.basename((cmdline(parent_of(pid)) or [""])[0]) == "bwrap"
+
+
 def protection_lines(folder):
     """What holds the house rules for each agent at the desk: honest about
     what there is. A hook is seen through the journal's proposed edits
@@ -814,6 +820,7 @@ def protection_lines(folder):
         launch = (H.load(H.desk_id(common_of(folder), folder)) or {}).get("launch") or {}
     except Exception:  # noqa: BLE001  a record that can't be read costs the mode's words, not the lines
         launch = {}
+    held_by_kernel = {a["pid"] for a in here if confined(a["pid"])}
     for a in sorted(here, key=lambda a: a["pid"]):
         seen = sum(1 for e in entries if e.get("pid") == a["pid"] and e.get("kind") in ("edit", "crossing"))
         if a["agent"] in ("claude", "antigravity"):
@@ -842,8 +849,13 @@ def protection_lines(folder):
         if a["agent"] == "codex" and launch.get("provider") == "codex" and launch.get("mode"):
             held += ("; no sandbox: unrestricted, by the user" if launch["mode"] == "unrestricted"
                      else f"; sandboxed to its desk (codex, {launch['mode']})")
+        if a["pid"] in held_by_kernel:
+            held += "; held to its desk by the kernel (vikix agent --confine)"
         lines.append(f"{who(a)}: {held}")
-    lines.append("no filesystem enforcement by Vikix: a worktree keeps copies apart, it is no sandbox"
+    if here and len(held_by_kernel) == len(here):
+        return here, lines
+    lines.append("no filesystem enforcement by Vikix" + (" for the rest" if held_by_kernel else "")
+                 + ": a worktree keeps copies apart, it is no sandbox"
                  + ("; Codex's own sandbox, narrowed to the desk by its mode, is the one there is"
                     if any(a["agent"] == "codex" for a in here) and launch.get("mode") in ("supervised", "autonomous") else ""))
     return here, lines

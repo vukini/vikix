@@ -642,6 +642,24 @@ Tri niveloj, kaj la listo neniam asertas pli ol ekzistas. *Instrukcioj nur*: la 
 
 La hako notigas redakton antaŭ ol ĝi okazas, do notiĝo en la ĵurnalo estas propono; kio fakte ŝanĝiĝis estas tion, kion diras git (`vikix agents` nombras la nekomititajn dosierojn, `vikix agents clash FILE` montras la diferencon). Neniu el ĉi tio solvas la ŝanĝojn de alia agento, respondas al ĝiaj petoj, haltigas ĝin aŭ fermas ĝian labortablon: tiuj estas via.
 
+### Tenata ĉe sia laborposteno
+
+La hoko de la domaj reguloj juĝas la redaktojn kaj komandojn, kiujn ĝi rekonas; propra programo de la agento preterpasas ĝin. `vikix agent --confine` startigas Claude Code ĉe laborposteno en sablokesto farita de la kerno (bubblewrap), kiu tenas ĉion, kion la agento startigas:
+
+| Por la agento | Kio |
+|---|---|
+| Skribebla | la laborposteno; enmetoj (commits) en ĝia branĉo; la propraj seancodosieroj kaj ensaluto de Claude Code; la registroj de la oficejo; la testlokoj de la maŝino |
+| Nur legebla | ĉio alia: via hejma dosierujo, la propra dosierujo de la projekto, `~/vikix`, la aliaj laborpostenoj, la agordo kaj hokoj de la deponejo, la agordoj, kapabloj kaj kromprogramoj de Claude Code |
+| Malaperas kun la seanco | `/tmp`, `~/.cache` kaj la kaŝmemoroj de la iloj; `~/.claude.json` estas kopio |
+| Malplena | viaj ŝlosiloj (`~/.config/vikix/secrets/`), `~/.ssh`, `~/.gnupg`, la ensalutoj de `gh`, `rclone` kaj similaj, la dosierujoj de la retumiloj |
+| Neatingebla | la funkcianta labortablo (`vikix eval`, aliaj terminaloj, via Emacs), `sudo`, la medioj de aliaj programoj; el D-Bus eliras nur sciigoj |
+
+`confine=on` en `~/.config/vikix/office` faras tion la regulo por ĉiu Claude Code startigita ĉe laborposteno, kaj `vikix agent --no-confine` flankenmetas ĝin unufoje. Ĝi estas malŝaltita, ĝis vi diras alie. Du pliaj linioj tie: `confine_write=~/DOSIERUJO` malfermas plian dosierujon, `confine_hide=~/VOJO` kaŝas ion plian. `python3 ~/vikix/lib/confine.py show LABORPOSTENO` listigas ĉion.
+
+La testoj, enmetoj kaj transdono de la agento funkcias kiel antaŭe. Kion ĝi ne povas, tio estas via: la eldono, puŝo, `vikix try`, `vikix update`, ŝanĝo de viaj propraj dosieroj. Kiam la reto foriras, ĝi ne rekomencas mem; `vikix agents reconnect LABORPOSTENO --wait` faras tion de ekstere. La sablokesto estas provata antaŭ ol la agento startas, kaj kie ĝi ne povas esti farita, nenio startas.
+
+Kion ĝi ne tenas: la reton; la legadon de viaj ceteraj dosieroj (`confine_hide`); la aliajn branĉojn de la deponejo; signalon al alia via programo; kaj tion, kion vi aŭ la eldono poste rulas el la laborposteno, ekstere. Legu la ŝanĝojn antaŭ ol eldoni ilin. Codex havas propran sablokeston; la aliaj agentoj ankoraŭ havas neniun.
+
 ### Kion la reguloj ne faras
 
 Konflikto kaj interŝanĝo ne haltigas nenion memstare: la tiu, kiu decidas, estas vi, ĉe la peto de Claude Code (la aldonaĵo de OpenCode povas nur rifuzi aŭ permesi, do ĝi rifuzas konflikton unufoje kaj permesas la saman redakton kiam ĝi estas provita denove ene de dek minutoj, la agento informante vin). Nur la regulo de la labortablo rifuzas rekte, kaj ĝi nomas la manieron eliri. La reguloj validas por Claude Code, Antigravity CLI kaj Codex, kaj la aldonaĵo de OpenCode tenas la redaktan hakon; Gemini CLI kaj Aider ne havas tian hakon, do konflikto kun unu el ili estas vidita poste, en `vikix agents` kaj `vikix agents clash`, ne antaŭ la redakto, kaj nenio malhelpas al ili aliri la propran dosierujon de la projekto. La hakoj de Antigravity ne povas diri al la agento ion sen decidi, do interŝanĝo petas al vi, kun la kialo, kie Claude Code estas informita kaj daŭras; ĝia hako estas aldonaĵo de Vikix, kiun `vikix agent` metis en lokon (`agy plugin list` montras `vikix`), do ĝi restas inter sesioj, kaj `agy plugin disable vikix` forŝaltas ĝin. Claude Code-sesio komencita antaŭ la ĝisdatigo, aŭ per `VIKIX_OFFICE=0 vikix agent`, ankaŭ ne havas hakon; unu komencita antaŭ la regulo de la labortablo havas la redaktan hakon, sed ne tiun pri la ŝelkomandoj, ĉar Claude Code legas siajn hakojn ĉe la komenco. Ŝelkomando, kiu skribas per programo, kiun la hako ne konas (propra Python-skripto de la agento), pasas. Kaj ili konas dosierojn, ne signifon: du agentoj redaktantaj diversajn dosierojn de unu funkcio ne estas konflikto por ili.

@@ -133,10 +133,10 @@ reset
 sed -i 's/^tests=(lint)$/tests=(lint)\n:/' "$repo/tests/run.sh"
 check "another line of run.sh maps to all: '$(map)'" test "$(map)" = all
 reset
-sed -i 's|^    bin/vikix-agent) add house agents ai codex ;;$|    bin/vikix-agent) add house agents ai codex tray ;;|' "$repo/tests/changed.sh"
+sed -i 's|^    bin/vikix-agent) add house agents ai codex confine ;;$|    bin/vikix-agent) add house agents ai codex confine tray ;;|' "$repo/tests/changed.sh"
 check "a test's name put in a line of the map maps to it and changed-map: '$(map)'" test "$(map)" = "changed-map lint tray"
 reset
-sed -i 's|^    bin/vikix-agent) add house agents ai codex ;;$|    bin/vikix-agents) add house agents ai codex ;;|' "$repo/tests/changed.sh"
+sed -i 's|^    bin/vikix-agent) add house agents ai codex confine ;;$|    bin/vikix-agents) add house agents ai codex confine ;;|' "$repo/tests/changed.sh"
 check "a changed word in a line of the map maps to all: '$(map)'" test "$(map)" = all
 reset
 
@@ -160,7 +160,7 @@ own() {   # own FILE EXPECTED — a line added to FILE maps to EXPECTED
 own lib/plan.py "codex lint office-ui plan"
 own config/plans/one.toml "codex office-ui plan"
 own config/what/field.md what
-own bin/vikix-agent "agents ai codex house lint man"
+own bin/vikix-agent "agents ai codex confine house lint man"
 own lib/publish/spell.lua "lint publish"
 own migrations/1.sh "lint update"
 own bin/vikix-lazarus "lazarus lint man"

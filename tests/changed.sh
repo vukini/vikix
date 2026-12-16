@@ -260,7 +260,8 @@ for f in "${files[@]}"; do
     lib/handoff.py) add office titles house handoff office-ui mcp release plan codex tasks ;;
     lib/scheduler.py|tests/scheduler*) add scheduler tasks handoff office-ui ;;
     lib/tasks.py|migrations/1791912562.sh) add tasks handoff house office-ui mcp release plan codex ;;
-    bin/vikix-agent) add house agents ai codex ;;
+    bin/vikix-agent) add house agents ai codex confine ;;
+    lib/confine.py) add confine ;;
     config/codex/*) add handoff codex ;;
     config/stumpwm/vikix/what.lisp|bin/vikix-what|config/what/*) add what ;;
     bin/vikix-docs) add docs what mcp ;;

@@ -24,6 +24,12 @@
 #                                 for a VM or a container: typed each time,
 #                                 warned about, and refused in a project's
 #                                 own folder
+#   vikix agent --confine [ARGS]  Claude Code at a desk, held to it by the
+#                                 kernel (bubblewrap): it can write its desk
+#                                 and little else, and your keys, logins and
+#                                 browsers aren't there for it. confine=on in
+#                                 ~/.config/vikix/office: every Claude Code at
+#                                 a desk; --no-confine: not this one
 #   vikix agent --default NAME    the one Super+a starts
 #   vikix agent --list            the agents, which are here, and yours
 #   vikix agent --ask TEXT        start with this question (vikix diagnose)
@@ -71,6 +77,16 @@
 # agent, which after your first push would let it push as you
 # (VIKIX_AGENT_SSH=1 keeps it). This prevents accidents; it isn't a sandbox:
 # the agent runs as you and can read your files.
+#
+# --confine is one, for Claude Code at a desk (lib/confine.py; the guide:
+# docs/agents.md, "Held to its desk"). Everything it starts sees the disk
+# read-only but for its desk, the repository's objects and branches, its own
+# session files and the office's records; your keys, SSH, logins and
+# browsers' folders are empty; the running desktop, sudo and other programs'
+# environments are out of reach, and only notifications get out. The network
+# stays. It is tried before the agent starts, and where it can't be set up
+# nothing starts. A release or a push is done outside it. Codex has a
+# sandbox of its own (--mode); the others have none yet.
 #
 # Nor the marks a running agent leaves on its children (CHILD_MARKS below):
 # an agent started from inside a Claude Code session (its Bash tool, the
@@ -680,6 +696,10 @@ office_conf_write() {
 # approvals, typed each time (vikix agent --mode unrestricted). --mode on
 # vikix agent, vikix agents worker, desk and resume overrides this for one.
 mode=autonomous
+# confine: on holds every Claude Code at a desk to it by the kernel (the
+# guide, docs/agents.md, "Held to its desk"). confine_write=FOLDER opens one
+# folder more, confine_hide=PATH hides one more; a line each.
+# confine=off
 EOF
 }
 # Where Codex starts: whether the repository is one of your projects and
@@ -709,6 +729,36 @@ codex_args() {   # codex_args MODE PLACE: the session's words for Codex, one a l
   fi
   return 0
 }
+
+# --- Claude Code held to its desk (lib/confine.py) -------------------------------
+# Whether this start is confined: typed, or the house's (confine=on in
+# ~/.config/vikix/office) for Claude Code in a terminal at a desk. Sets
+# CONFINE to 1 or 0, after trying the sandbox with nothing in it: once the
+# agent is exec'd, a window of its own would close on the error.
+confine_settle() {   # confine_settle NAME
+  local name=$1 house out
+  if [ "$CONFINE" = 1 ]; then
+    [ "$name" != codex ] || die "Codex has a sandbox of its own: vikix agent --use codex --mode supervised (or autonomous)"
+    [ "$name" = claude ] || die "--confine is Claude Code's for now; $name would run with no sandbox (vikix agent --use claude --confine)"
+    [ "$ACP" = 0 ] || die "--confine is for the terminal; as an ACP agent, $name runs as the editor starts it"
+  elif [ -z "$CONFINE" ]; then
+    CONFINE=0
+    house=$(python3 "$VIKIX_DIR/lib/confine.py" setting) || die "so it isn't known whether agents are confined: nothing started"
+    [ "$house" = on ] && [ "$name" != codex ] || return 0
+    case $(codex_place) in *" desk") ;; *) return 0 ;; esac
+    if [ "$name" != claude ] || [ "$ACP" = 1 ]; then
+      warn "confine=on holds Claude Code in a terminal only: $name runs here with no sandbox"; return 0
+    fi
+    CONFINE=1
+  else
+    return 0
+  fi
+  out=$(python3 "$VIKIX_DIR/lib/confine.py" run "$PWD" -- true 2>&1) ||
+    die "the sandbox can't be set up, so nothing was started: ${out:-no word why} (--no-confine starts it without)"
+  [ -z "$out" ] || warn "$out"
+  say "confined to this desk: it can't write elsewhere, read your keys or reach the desktop (docs/agents.md, Held to its desk)"
+}
+CONFINED_WORDS="This session is confined to its desk by the kernel (vikix agent --confine). Only this worktree, commits on its branch and the office's records can be written; other paths are read-only, /tmp and ~/.cache are private and go with the session, and keys, SSH, sudo and the running desktop (vikix eval, vikix theme, the desktop tools) are out of reach. A 'Read-only file system' or an empty folder there is the sandbox and no fault to repair or work around. Tests, commits and vikix agents handoff work. Releasing, pushing, installing and trying on the desktop are the user's, outside: say what is needed and hand in."
 
 # --- Starting ------------------------------------------------------------------
 
@@ -763,6 +813,13 @@ start() {
   # ACP adapter takes no such option.
   if [ "$name" = claude ] && [ "$ACP" = 0 ] && [ "${VIKIX_OFFICE:-1}" != 0 ]; then
     args+=(--settings "$VIKIX_DIR/config/claude/office.json")
+  fi
+  # Held to its desk by the kernel, when asked or the house says so.
+  confine_settle "$name"
+  local confine=()
+  if [ "$CONFINE" = 1 ]; then
+    confine=(python3 "$VIKIX_DIR/lib/confine.py" run "$PWD" --)
+    args+=(--append-system-prompt "$CONFINED_WORDS")
   fi
   # Claude Code in a terminal at a desk: trusted as the project's own folder
   # is, so its question isn't asked at every new desk (see the top).
@@ -873,8 +930,8 @@ print(json.dumps(c))' "$oc")
     warn "no snapshot of your files this time (above), so vikix undo can't take this session back"
   fi
   trap - EXIT
-  [ "$EXEC" = 1 ] && exec env "${unset[@]}" "${setenv[@]}" "$exe" "${args[@]}" "$@" 1>&3 3>&-
-  exec env "${unset[@]}" "${setenv[@]}" "$exe" "${args[@]}" "$@"
+  [ "$EXEC" = 1 ] && exec env "${unset[@]}" "${setenv[@]}" "${confine[@]}" "$exe" "${args[@]}" "$@" 1>&3 3>&-
+  exec env "${unset[@]}" "${setenv[@]}" "${confine[@]}" "$exe" "${args[@]}" "$@"
 }
 
 # What Claude Code sets in the environment of everything it starts, so a
@@ -884,7 +941,7 @@ CHILD_MARKS=(CLAUDECODE CLAUDE_CODE_CHILD_SESSION CLAUDE_CODE_SESSION_ID CLAUDE_
   CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_EXECPATH CLAUDE_CODE_MESSAGING_SOCKET CLAUDE_CODE_MESSAGING_TOKEN
   CLAUDE_PID CLAUDE_EFFORT)
 
-ASK='' REPORT='' EXEC=0 ACP=0 MODE=''
+ASK='' REPORT='' EXEC=0 ACP=0 MODE='' CONFINE=''
 main() {
   local use='' local=0 model=''
   while [ $# -gt 0 ]; do
@@ -900,6 +957,8 @@ main() {
       --which)     chosen; return ;;
       --local)     local=1; shift ;;
       --mode)      MODE=${2:-}; is_mode "$MODE" || die "--mode which? ${MODES[*]} (vikix agent -h says what each is)"; shift 2 ;;
+      --confine)   CONFINE=1; shift ;;
+      --no-confine) CONFINE=0; shift ;;
       --model)     model=${2:-}; [ -n "$model" ] || die "--model needs a name (vikix ai list)"; shift 2 ;;
       --default)   set_default "${2:-}"; return ;;
       --list)      list_agents; return ;;

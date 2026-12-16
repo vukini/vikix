@@ -282,6 +282,9 @@ jobs:
       - name: codex
         if: ${{ !cancelled() }}
         run: tests/ci.sh codex
+      - name: confine
+        if: ${{ !cancelled() }}
+        run: tests/ci.sh confine
       - name: reconnect
         if: ${{ !cancelled() }}
         run: tests/ci.sh reconnect

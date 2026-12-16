@@ -19,4 +19,6 @@ xdg-user-dirs   # ~/Documents, ~/Downloads ...
 polkit-gnome    # the password box when a program asks for admin rights
 texinfo         # info, and makeinfo, which makes the guides in docs/ an Info manual
 earlyoom        # the last resort when memory runs out: ends one program, not the whole desktop (vikix memory)
+bubblewrap      # vikix agent --confine: an agent held to its desk
+xdg-dbus-proxy  # ...and its notifications, the one thing of D-Bus it keeps
 python3         # vikix eval (the door into the running StumpWM) is written in Python
