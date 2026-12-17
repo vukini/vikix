@@ -525,12 +525,14 @@ def task_at(api, H, task, rec, folder, exists, agents, now_obs, now):
                 return "testing", f"handed in ({status}); its tests run"
             return "to-test", f"handed in ({status}); its tests are next"
         if wanted and not check["ok"]:
-            return "failed", f"handed in ({status}); tests failed: {(check.get('note') or '')[:80]}"
+            how = "not checked" if check.get("outcome") == "unchecked" else "failed"
+            return "failed", f"handed in ({status}); tests {how}: {(check.get('note') or '')[:80]}"
         if dirty:
             return "dirty", f"handed in ({status}), {dirty} file{'s' if dirty != 1 else ''} uncommitted" + (
                 f"; {who} told" if agents else ", the worker gone")
         return "passed", f"handed in ({status})" + (
-            (", tests skipped" if check.get("skipped") else ", tests passed") if wanted else "") + (
+            (", tests skipped" if check.get("skipped") else ", no test covers what changed" if check.get("outcome") == "uncovered"
+             else ", tests passed") if wanted else ", its tests not asked for" if task["no_tests"] else ", no tests here to check it") + (
             f"; {who} still at the desk" if agents else "")
     if status == "waiting":
         h = rec.get("handoff") or {}

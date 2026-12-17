@@ -287,7 +287,8 @@ def events_between(before, after):
         out.append(("handoff", s1.get("by", ""), {"status": s1.get("value", "")}))
     c0, c1 = before.get("checks") or [], after.get("checks") or []
     for c in c1[len(c0):] if len(c1) > len(c0) else []:
-        out.append(("tests done", c.get("by", ""), {"name": c.get("name", ""), "ok": bool(c.get("ok"))}))
+        out.append(("tests done", c.get("by", ""), dict({"name": c.get("name", ""), "ok": bool(c.get("ok"))},
+                                                            **({"outcome": c["outcome"]} if c.get("outcome") else {}))))
     if (after.get("desk") or {}).get("closed") and not (before.get("desk") or {}).get("closed"):
         log = after.get("log") or [{}]
         out.append(("closed", log[-1].get("by", ""), {}))
@@ -709,11 +710,22 @@ def estimate_state(rec, now=None):
             "elapsed": elapsed, "left": left, "done": done, "line": line}
 
 
-def add_check(rec, name, ok, by, folder, note="", skipped=False):
+# A check that neither passed nor failed, and the word for it.
+OUTCOMES = {"": "", "unchecked": "NOT CHECKED", "uncovered": "no test covers it"}
+
+
+def add_check(rec, name, ok, by, folder, note="", skipped=False, outcome=""):
     """A check on the code as it stands now. SKIPPED is the user's word
     that the desk's tests are not to be waited for (vikix agents test
     --skip): the check is ok, so a plan's chain goes on from the hand-in,
-    and marked, so the release never takes it for a run of its own."""
+    and marked, so the release never takes it for a run of its own.
+    OUTCOME, when the run neither passed nor failed: 'unchecked' (a test it
+    should have had couldn't run: not ok, so nothing goes on from it) or
+    'uncovered' (no test covers the change: ok, since there was nothing to
+    run, and never called passed, nor taken by a release for its own run)."""
+    if outcome not in OUTCOMES:
+        raise HandoffError(f"a check's outcome is one of {', '.join(o for o in OUTCOMES if o)}, not '{outcome}'")
+    ok = outcome == "uncovered" if outcome else ok
     name = clean(name, "the check's name").replace("\n", " ")
     if not name:
         raise HandoffError("a check needs a name (the command that ran)")
@@ -723,14 +735,19 @@ def add_check(rec, name, ok, by, folder, note="", skipped=False):
              "fingerprint": now.get("fingerprint", "")}
     if skipped:
         check["skipped"] = True
+    if outcome:
+        check["outcome"] = outcome
     rec.setdefault("checks", []).append(check)
     rec["checks"] = rec["checks"][-CHECKS_MAX:]
-    _log(rec, by, f"check {'skipped' if skipped else 'passed' if ok else 'failed'}: {name[:60]}")
+    _log(rec, by, f"check {check_word(check).lower()}: {name[:60]}")
 
 
 def check_word(check):
-    """How a check ended, in a word: passed, FAILED, or skipped."""
-    return "skipped" if check.get("skipped") else "passed" if check.get("ok") else "FAILED"
+    """How a check ended, in a word or two: passed, FAILED, skipped, NOT
+    CHECKED (a test of it couldn't run), or no test covers it."""
+    if check.get("skipped"):
+        return "skipped"
+    return OUTCOMES.get(check.get("outcome") or "") or ("passed" if check.get("ok") else "FAILED")
 
 
 def add_session(rec, provider, sid, by, pid=0):
@@ -1266,18 +1283,30 @@ def check_width(name):
     return 0
 
 
-def fresh_check(rec, commit, kind="changed"):
+def ref_covers(folder, base):
+    """Whether a run of --changed REF at FOLDER covers all that changed since
+    BASE: a predicate on REF, true when BASE's history has it. A run against
+    a later commit (--changed HEAD~1) saw only a part."""
+    return lambda ref: git(folder, "merge-base", "--is-ancestor", ref, base) is not None
+
+
+def fresh_check(rec, commit, kind="changed", covers=None):
     """The record's check that lets a release skip its own tests: one that
     passed, on COMMIT exactly, with a clean tree, as wide as the release
     would run (KIND: changed, quick or full) or wider. The newest such
     check, or None; a failed check on the same commit after it counts
     against (the code didn't change, but something did). A check skipped
     (the user's word at the desk, not a run) never counts: the release
-    runs its own."""
+    runs its own. Nor does one that checked nothing (uncovered), one whose
+    tree couldn't be read, or a --changed whose ref COVERS (ref_covers)
+    says is narrower than the release's base."""
     want = RUN_WIDTH.get(kind, 1)
     found = None
     for c in rec.get("checks") or []:
-        if (c.get("commit") or "") != commit or c.get("dirty") or c.get("skipped"):
+        if not commit or (c.get("commit") or "") != commit or c.get("dirty") != 0 or c.get("skipped") or c.get("outcome") == "uncovered":
+            continue
+        ref = re.search(r" --changed (\S+)$", c.get("name") or "")
+        if c.get("ok") and ref and covers and not covers(ref.group(1)):
             continue
         if c.get("ok") and check_width(c.get("name")) >= want:
             found = c
@@ -1290,20 +1319,22 @@ if __name__ == "__main__":
     # For .claude/release, which has no desk of its own to speak from:
     #   python3 lib/handoff.py closed COMMON FOLDER [BY]
     # marks the record of the desk (COMMON, FOLDER) closed, when there is one;
-    #   python3 lib/handoff.py fresh-check COMMON FOLDER COMMIT [changed|quick|full]
+    #   python3 lib/handoff.py fresh-check COMMON FOLDER COMMIT [changed|quick|full [BASE]]
     # prints the record's passing check on COMMIT (as wide as that kind of run
-    # or wider) and exits 0, or exits 1 when there is none.
+    # or wider, and from BASE or before it) and exits 0, or exits 1 when there
+    # is none.
     import sys
     if len(sys.argv) >= 4 and sys.argv[1] == "closed":
         sys.exit(0 if close_record(sys.argv[2], sys.argv[3], sys.argv[4] if len(sys.argv) > 4 else "user",
                                    sys.argv[5] if len(sys.argv) > 5 else None) else 1)
     if len(sys.argv) >= 5 and sys.argv[1] == "fresh-check":
         rec = load(desk_id(sys.argv[2], sys.argv[3])) or {}
-        c = fresh_check(rec, sys.argv[4], sys.argv[5] if len(sys.argv) > 5 else "changed")
+        c = fresh_check(rec, sys.argv[4], sys.argv[5] if len(sys.argv) > 5 else "changed",
+                        ref_covers(sys.argv[3], sys.argv[6]) if len(sys.argv) > 6 else None)
         if not c:
             sys.exit(1)
         print(f"{c['name']} passed on {c['commit'][:7]} with a clean tree ({c['by']}, {when(c['at'])}"
               + (f": {c['note'][:120]}" if c.get("note") else "") + ")")
         sys.exit(0)
-    sys.stderr.write("usage: python3 handoff.py closed COMMON FOLDER [BY] | fresh-check COMMON FOLDER COMMIT [KIND]\n")
+    sys.stderr.write("usage: python3 handoff.py closed COMMON FOLDER [BY] | fresh-check COMMON FOLDER COMMIT [KIND [BASE]]\n")
     sys.exit(2)

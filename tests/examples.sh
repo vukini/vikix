@@ -42,7 +42,7 @@ for dir in "$here"/dev/*/examples/*/; do
   if [ -n "$missing" ]; then
     skipped+=("$lang/$name"); continue
   fi
-  [ "$lang/$name" = pascal/clicker ] && { skipped+=("$lang/$name"); continue; }
+  [ "$lang/$name" = pascal/clicker ] && continue   # by design, on any machine (see above): no SKIP
 
   for f in Makefile README.md; do
     [ -f "$dir/$f" ] || { echo "FAIL: dev/$lang/examples/$name has no $f"; fail=1; }
@@ -85,6 +85,6 @@ for d in "$here"/dev/*/; do
   fi
 done
 
-[ "${#skipped[@]}" -gt 0 ] && echo "(skipped, no compiler or needs a display: ${skipped[*]})"
+[ "${#skipped[@]}" -gt 0 ] && echo "SKIP: no compiler here for: ${skipped[*]}"
 [ "$fail" = 0 ] && echo "examples: $built built and run with make; every wordfreq prints expected.txt; every language has its README and tools"
 exit "$fail"

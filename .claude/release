@@ -178,7 +178,7 @@ fi
 # The topic's copy of lib/handoff.py, which is at least main's (main's has no
 # fresh-check until this lands); the closing below uses main's, the worktree gone by then.
 if [ "$tests" != none ] && [ -f "$wt/lib/handoff.py" ]; then
-  if vouched=$(python3 "$wt/lib/handoff.py" fresh-check "$common" "$wt" "$(git -C "$wt" rev-parse HEAD)" "$tests" 2>/dev/null); then
+  if vouched=$(python3 "$wt/lib/handoff.py" fresh-check "$common" "$wt" "$(git -C "$wt" rev-parse HEAD)" "$tests" main 2>/dev/null); then
     say "tests: not run: the desk's record has $vouched"
     tests=none
   fi
@@ -200,9 +200,21 @@ case $tests in
     log="$common/vikix-release-tests/$topic-$(date +%Y%m%d-%H%M%S).log"
     # 9>&-: the tests don't inherit the lock's descriptor, or a program a test
     # leaves behind (an Xvfb, 2026-10-08) holds the queue for everyone after.
-    if ! (cd "$wt" && tests/run.sh "${args[@]}" 9>&-) >"$log" 2>&1; then
+    (cd "$wt" && tests/run.sh "${args[@]}" 9>&-) >"$log" 2>&1; code=$?
+    # Only a run that says it passed is a pass (tests/run.sh's header has the
+    # exits): one with a test that couldn't run here is refused, and so is one
+    # that ended well with no word of it. A change no test covers (a plan, a
+    # design) goes on, said as that.
+    if [ "$code" = 3 ] && grep -q '^NOT CHECKED: ' "$log"; then
+      sed -n '/^not checked here:/,$p' "$log" | head -20 >&2
+      die "the tests weren't all run, and a test skipped is no pass (all they said: $log). Install what they need, or, on Vid's word, VIKIX_TEST_MAY_SKIP=\"NAMES\" before .claude/release. Nothing merged"
+    elif [ "$code" = 4 ] && grep -q '^NOTHING TO TEST' "$log"; then
+      say "no test covers what $topic changed: nothing was checked"
+    elif [ "$code" != 0 ]; then
       grep -E '^FAIL|^FAILED' "$log" | head -20 >&2
       die "the tests failed (all they said: $log). Nothing merged"
+    elif ! grep -q '^all passed: ' "$log"; then
+      die "the tests ended without saying all passed, so nobody knows (all they said: $log). Nothing merged"
     fi
     # A screen test that passed only once more alone is said here too, so
     # the one that does it often is seen (tests/run.sh notes it as well).

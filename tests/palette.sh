@@ -235,9 +235,9 @@ check "Super+Space is its key, and Super+d the plain launcher still" bash -c "gr
 on_screen() {
   local wm=${VIKIX_TEST_STUMPWM:-$HOME/.local/bin/stumpwm} ql=$HOME/quicklisp need
   for need in Xvfb xdotool alacritty xdpyinfo rofi; do
-    command -v "$need" >/dev/null || { echo "(the part on a screen needs $need; skipped here)"; return 0; }
+    command -v "$need" >/dev/null || { echo "SKIP: the part on a screen needs $need"; return 0; }
   done
-  [ -x "$wm" ] || { echo "(the part on a screen needs Vikix's StumpWM; skipped here)"; return 0; }
+  [ -x "$wm" ] || { echo "SKIP: the part on a screen needs Vikix's StumpWM"; return 0; }
   local n port home
   n=$(( 2900 + RANDOM % 400 ))
   while [ -e "/tmp/.X$n-lock" ] || [ -e "/tmp/.X11-unix/X$n" ]; do n=$((n + 1)); done

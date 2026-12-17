@@ -236,5 +236,44 @@ printf '#!/bin/sh\necho "k sees ${ANTHROPIC_API_KEY:-none} ${GITHUB_TOKEN:-none}
 out=$(ANTHROPIC_API_KEY=sk-test GITHUB_TOKEN=ghp-test CLAUDECODE=1 OLLAMA_HOST=127.0.0.1:1 VIKIX_TEST_SLOTS=2 "$t/tests/run.sh" k 2>&1) && code=0 || code=$?
 check "a test sees none of the machine's keys or agent settings: $code: $out" grep -q '^k sees none none none none 1$' <<<"$out"
 
-[ "$fail" = 0 ] && echo "queue: runs on one machine share the test slots, a test that wants the machine alone has it, each leaves a note vikix agents reads, a run at a desk records itself, a screen test that fails runs once more alone and is noted as a flake when it passes then, and a run passes or fails as before"
+# What isn't a pass (TODO 119's strict checks): a test that says SKIP:, a map
+# that names nothing, one that dies, one that names a test nobody runs.
+printf '#!/bin/sh\necho "SKIP: s: needs a moon"\n' > "$t/tests/s.sh"; chmod +x "$t/tests/s.sh"
+run_strict() { : > "$t/agents-calls"; out=$(env -u VIKIX_TEST_RUN VIKIX_TEST_SLOTS=4 "$t/tests/run.sh" "$@" 2>&1) && code=0 || code=$?; last=$(tail -1 <<<"$out"); }
+run_strict a s
+check "a test that skips is not checked, exit 3, never all passed: $code: $out" \
+  bash -c '[ "$1" = 3 ] && [ "$2" = "NOT CHECKED: s" ] && grep -q "^  s: s: needs a moon$" <<<"$3" && ! grep -q "^all passed" <<<"$3"' _ "$code" "$last" "$out"
+check "and recorded as that: $(cat "$t/agents-calls")" grep -q '^handoff check tests/run.sh a s --unchecked --note not checked: s: s: needs a moon' "$t/agents-calls"
+touch "$t/fail-b"; run_strict b s; rm -f "$t/fail-b"
+check "a failure beside it is a failure, the skip still said: $code: $last" bash -c '[ "$1" = 1 ] && [ "$2" = "FAILED: b" ] && grep -q "needs a moon" <<<"$3"' _ "$code" "$last" "$out"
+export VIKIX_TEST_MAY_SKIP=s
+run_strict a s
+check "your word lets it through, said, and it isn't among the passed: $code: $out" \
+  bash -c '[ "$1" = 0 ] && [ "$2" = "all passed: a" ] && grep -q "^(VIKIX_TEST_MAY_SKIP lets these skip: s)$" <<<"$3"' _ "$code" "$last" "$out"
+check "and the record's name is nobody's whole run: $(cat "$t/agents-calls")" grep -q '^handoff check tests/run.sh a s (may skip: s) --ok' "$t/agents-calls"
+run_strict s
+check "with nothing else run there is nothing that passed: $code: $last" test "$code $last" = "3 NOT CHECKED: s"
+unset VIKIX_TEST_MAY_SKIP
+map() { printf '#!/bin/sh\n%s\n' "$1" > "$t/tests/changed.sh"; chmod +x "$t/tests/changed.sh"; }
+map 'exit 0'; run_strict --changed main
+check "no test covers the change: exit 4, its own words: $code: $last" test "$code $last" = "4 NOTHING TO TEST: nothing changed that a test covers"
+check "recorded as uncovered: $(cat "$t/agents-calls")" grep -q '^handoff check tests/run.sh --changed main --uncovered' "$t/agents-calls"
+map 'exit 3'; run_strict --changed main
+check "a map that dies isn't a change with nothing to test: $code: $last" bash -c '[ "$1" = 2 ] && grep -q "changed.sh failed" <<<"$2"' _ "$code" "$last"
+check "and nothing is recorded" test ! -s "$t/agents-calls"
+printf '#!/bin/sh\nexit 0\n' > "$t/tests/lint.sh"; chmod +x "$t/tests/lint.sh"
+map 'echo lint; echo unheard-of'; run_strict --changed main
+check "a test the map names and the list hasn't is not checked: $code: $out" \
+  bash -c '[ "$1" = 3 ] && [ "$2" = "NOT CHECKED: unheard-of" ] && grep -q "unheard-of: not in tests/run.sh.s list" <<<"$3"' _ "$code" "$last" "$out"
+map 'echo lint; echo lazarus'; run_strict --changed main
+check "one left out on purpose is said, and the rest passes: $code: $out" \
+  bash -c '[ "$1" = 0 ] && [ "$2" = "all passed: lint" ] && grep -q "which --changed leaves out: lazarus;" <<<"$3"' _ "$code" "$last" "$out"
+# The same for a step of GitHub's (tests/ci.sh).
+cp "$here/tests/ci.sh" "$t/tests/"
+out=$(GITHUB_ACTIONS=true "$t/tests/ci.sh" s 2>&1) && code=0 || code=$?
+check "a CI step that skips is red: $code: $out" bash -c '[ "$1" = 3 ] && grep -q "^::error title=tests/s.sh wasn.t all run::SKIP: s: needs a moon" <<<"$2"' _ "$code" "$out"
+out=$(GITHUB_ACTIONS=true VIKIX_TEST_MAY_SKIP="a s" "$t/tests/ci.sh" s 2>&1) && code=0 || code=$?
+check "unless the workflow names it, and then it is said: $code: $out" bash -c '[ "$1" = 0 ] && grep -q "^::notice title=tests/s.sh skipped a part::" <<<"$2"' _ "$code" "$out"
+
+[ "$fail" = 0 ] && echo "queue: a run that skipped or chose nothing is no pass; runs on one machine share the test slots, a test that wants the machine alone has it, each leaves a note vikix agents reads, a run at a desk records itself, a screen test that fails runs once more alone and is noted as a flake when it passes then, and a run passes or fails as before"
 exit "$fail"

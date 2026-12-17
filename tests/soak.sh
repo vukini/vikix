@@ -15,5 +15,5 @@ trap 'rm -rf "$t"' EXIT
 set +e
 out=$(XDG_STATE_HOME="$t/state" python3 "$here/lib/soak.py" "${VIKIX_SOAK_MINUTES:-1}" 2>&1); code=$?
 set -e
-if [ "$code" = 2 ]; then echo "soak: $out; skipped"; exit 0; fi
+if [ "$code" = 2 ]; then echo "SKIP: soak: $out"; exit 0; fi
 if [ "$code" = 0 ]; then echo "${out##*$'\n'}"; else echo "FAIL: ${out##*$'\n'}"; exit 1; fi

@@ -29,7 +29,7 @@ export EMACS_SOCKET_NAME=/nonexistent/emacs-server   # never the live desktop's 
 unset VIKIX_AGENT VIKIX_DIR VIKIX_STATE   # the desktop session's: from an agent's shell they'd point a test at the real ~/vikix and state, and hide the keys
 unset XDG_STATE_HOME   # the desks' records go under this test's home
 here=$(cd "$(dirname "$0")/.." && pwd)
-command -v flock >/dev/null || { echo "release: needs flock; skipped"; exit 0; }
+command -v flock >/dev/null || { echo "SKIP: release: needs flock"; exit 0; }
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
 export HOME="$t/home" GIT_CONFIG_GLOBAL="$t/gitconfig" GIT_CONFIG_NOSYSTEM=1
@@ -37,6 +37,7 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER
 mkdir -p "$HOME"; printf '[init]\n\tdefaultBranch = main\n' > "$t/gitconfig"
 fail=0
 check() { "${@:2}" || { echo "FAIL: $1"; fail=1; }; }
+not() { ! "$@"; }
 
 # A repository shaped like Vikix: VERSION, .claude/release, and tests that
 # pass unless the folder they run in has a file called fail.
@@ -49,11 +50,12 @@ cat > "$r/tests/run.sh" <<'END'
 #!/bin/sh
 echo "run.sh $*" >> "$(dirname "$0")/../.git-test-calls" 2>/dev/null || true
 while [ -e "$(dirname "$0")/../../hold" ]; do sleep 0.2; done   # held up while the test says so
+if [ -e "$(dirname "$0")/../says" ]; then cat "$(dirname "$0")/../says"; exit "$(cat "$(dirname "$0")/../exits")"; fi
 [ -e "$(dirname "$0")/../fail" ] && { echo "FAIL: made to"; echo "FAILED: made"; exit 1; }
 echo "all passed: made-up"
 END
 chmod +x "$r/tests/run.sh"
-printf '.git-test-calls\n' > "$r/.gitignore"
+printf '.git-test-calls\nsays\nexits\n' > "$r/.gitignore"
 # A project of vikix project's (a log, under a root): where vikix agents looks for release notes.
 printf '# Log: Vikix\n' > "$r/log.md"
 # The desks' records: the release marks a desk's closed through lib/handoff.py.
@@ -145,6 +147,38 @@ check "and nothing changed: no version, no tag, no merge: $(state)" test "$(stat
 check "its worktree is as it was, not in the middle of a rebase" bash -c "[ \"\$(cat '$t/vikix-e/words')\" = \"e's words\" ] && [ -z \"\$(git -C '$t/vikix-e' status --porcelain)\" ]"
 git -C "$r" worktree remove --force "$t/vikix-e"; git -C "$r" branch -q -D e
 
+# --- Only a run that says it passed is a pass -----------------------------------------
+topic s1 file-s "from s1"
+says() { printf '%s\n' "$2" > "$t/vikix-s1/says"; echo "$1" > "$t/vikix-s1/exits"; }
+before=$(state)
+says 3 "not checked here:
+  tray: needs Xvfb
+NOT CHECKED: tray"
+out=$(release s1 "S") && code=0 || code=$?
+check "a test that couldn't run stops the release, saying which and why: $code $out" \
+  bash -c "[ $code != 0 ] && grep -q 'tray: needs Xvfb' <<<\"\$1\" && grep -q 'a test skipped is no pass' <<<\"\$1\"" _ "$out"
+says 0 ""
+out=$(release s1 "S") && code=0 || code=$?
+check "so does a run that ends well saying nothing: $code $out" bash -c "[ $code != 0 ] && grep -q 'without saying all passed' <<<\"\$1\"" _ "$out"
+says 4 "some other runner's exit 4"
+out=$(release s1 "S") && code=0 || code=$?
+check "an exit 4 that doesn't say why is a failure: $code $out" bash -c "[ $code != 0 ] && grep -q 'the tests failed' <<<\"\$1\"" _ "$out"
+check "nothing merged any of these times: $(state)" test "$(state)" = "$before"
+# The desk's record: a run from a later commit than main saw a part of the change.
+sha=$(git -C "$t/vikix-s1" rev-parse HEAD)
+vouch() { python3 -B -c 'import sys; sys.path.insert(0, sys.argv[1]); import handoff as H
+H.update(sys.argv[2], sys.argv[3], lambda r: H.add_check(r, sys.argv[4], True, "t", sys.argv[3], outcome=sys.argv[5]))' "$r/lib" "$r/.git" "$t/vikix-s1" "$1" "${2:-}" >/dev/null
+  python3 -B "$r/lib/handoff.py" fresh-check "$r/.git" "$t/vikix-s1" "$sha" changed main; }
+check "a run of --changed HEAD doesn't stand in for the release's" not vouch "tests/run.sh --changed HEAD"
+check "nor one no test covered" not vouch "tests/run.sh --changed main" uncovered
+check "nor one where a test was let skip" not vouch "tests/run.sh --changed main (may skip: tray)"
+check "one from main does" vouch "tests/run.sh --changed main" >/dev/null
+check "until a later one couldn't check it all" not vouch "tests/run.sh --changed main" unchecked
+says 4 "NOTHING TO TEST: nothing changed that a test covers"
+out=$(release s1 "S" --plain) && code=0 || code=$?
+check "a change no test covers goes on, said as that and not as passed: $code $out" \
+  bash -c "[ $code = 0 ] && grep -q 'no test covers what s1 changed: nothing was checked' <<<\"\$1\" && ! grep -q 'all passed' <<<\"\$1\"" _ "$out"
+
 # --- Refused, nothing changed ---------------------------------------------------------
 topic f file-f "from f"; touch "$t/vikix-f/fail"; printf 'fail\n' >> "$t/vikix-f/.gitignore"; git -C "$t/vikix-f" add .gitignore; git -C "$t/vikix-f" commit -q -m "f: ignore"
 before=$(state)
@@ -168,10 +202,11 @@ checked() {   # checked TOPIC NAME OK [NOTE]: a check in TOPIC's record, on its 
 H.update(sys.argv[2], sys.argv[3], lambda r: H.add_check(r, sys.argv[4], sys.argv[5] == "ok", "vikix", sys.argv[3], sys.argv[6]), branch=sys.argv[7])' \
     "$r/lib" "$r/.git" "$t/vikix-$1" "$2" "$3" "${4:-}" "$1" >/dev/null
 }
-topic tg file-tg "from g"; record tg "G, tested already"; checked tg "tests/run.sh --changed abc1234" ok "passed in 9 s"
+was=$(git -C "$r" rev-parse --short=7 main)   # what the tester names: where the branch left main
+topic tg file-tg "from g"; record tg "G, tested already"; checked tg "tests/run.sh --changed $was" ok "passed in 9 s"
 out=$(release tg "G" --keep) && code=0 || code=$?
 check "a passing check on the very commit: the tests are skipped, and said: $code $out" \
-  bash -c "[ $code = 0 ] && grep -q 'tests: not run: the desk.s record has tests/run.sh --changed abc1234 passed on [0-9a-f]* with a clean tree (vikix, just now: passed in 9 s)' <<<\"\$1\" && ! grep -q 'tests (changed)' <<<\"\$1\" && [ ! -e '$t/vikix-tg/.git-test-calls' ]" _ "$out"
+  bash -c "[ $code = 0 ] && grep -q 'tests: not run: the desk.s record has tests/run.sh --changed $was passed on [0-9a-f]* with a clean tree (vikix, just now: passed in 9 s)' <<<\"\$1\" && ! grep -q 'tests (changed)' <<<\"\$1\" && [ ! -e '$t/vikix-tg/.git-test-calls' ]" _ "$out"
 topic tk file-tk "from k"; record tk "K"; checked tk "tests/run.sh vk house" ok "passed in 3 s"
 out=$(release tk "K" --keep) && code=0 || code=$?
 check "a run of named tests vouches for nothing: the tests run: $code" bash -c "[ $code = 0 ] && grep -q 'tests (changed)' <<<\"\$1\"" _ "$out"

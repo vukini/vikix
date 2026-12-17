@@ -291,7 +291,7 @@ def attention(snapshot, now=None, quiet=20):
         fresh = latest.get('freshness', '') == 'fresh' and not latest.get('skipped')
         idle = not any(a.get('state') in ('working', 'running') for a in row.get('agents', []))
         if latest and not latest.get('ok') and fresh and idle and not row.get('testing'):
-            add('tests failed', task, row, latest.get('name', 'tests') + ': ' + latest.get('note', '').split('\n')[0], latest.get('at'), actions=['go', 'test', 'tell'])
+            add('tests failed', task, row, ('not checked, ' if latest.get('outcome') == 'unchecked' else '') + latest.get('name', 'tests') + ': ' + latest.get('note', '').split('\n')[0], latest.get('at'), actions=['go', 'test', 'tell'])
         if state == 'needs review' and not row.get('testing') and (row.get('tests_off') or (latest.get('ok') and fresh)):
             add('review', task, row, row.get('next_action') or 'review the handoff', status_at, actions=['accept', 'back', 'go', 'tell'])
         # A release already under way on the desk's branch (the row's release

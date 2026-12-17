@@ -49,7 +49,7 @@ check() { "${@:2}" || { echo "FAIL: $1"; fail=1; }; }
 has()   { grep -q -- "$1" <<<"$2"; }
 
 if ! command -v emacs >/dev/null; then
-  echo "(emacs needs Emacs; skipped here)"
+  echo "SKIP: emacs needs Emacs"
   exit 0
 fi
 
@@ -101,7 +101,7 @@ if emacs -Q --daemon="$sock" >/dev/null 2>&1; then
   emacsclient -s "$sock" -e "(kill-emacs)" >/dev/null 2>&1 || true
   trap 'rm -rf "$t"' EXIT
 else
-  echo "(no Emacs daemon could start here; the running Emacs part skipped)"
+  echo "SKIP: no Emacs daemon could start here; the running Emacs part skipped"
 fi
 
 # --- vikix-ai.el ------------------------------------------------------------
@@ -111,7 +111,7 @@ out=$(emacs -Q --batch -l "$here/config/emacs/vikix-ai.el" 2>&1)
 check "vikix-ai.el should load clean without gptel: $out" test -z "$out"
 
 if [ -z "$gptel" ]; then
-  echo "(gptel isn't here: set VIKIX_TEST_ELPA to a package folder with it; the chat skipped)"
+  echo "SKIP: gptel isn't here: set VIKIX_TEST_ELPA to a package folder with it; the chat skipped"
 else
 
 ai() { printf '%b' "$1" > "$HOME/.config/vikix/ai"; }
@@ -221,7 +221,7 @@ fi
 
 # --- agents -----------------------------------------------------------------
 if [ -z "$ashell" ]; then
-  echo "(agent-shell isn't here: set VIKIX_TEST_ELPA to a package folder with it; the agents skipped)"
+  echo "SKIP: agent-shell isn't here: set VIKIX_TEST_ELPA to a package folder with it; the agents skipped"
 else
   # vikix and the adapters are stand-ins: only whether they're there
   # counts. The PATH has only them (and the system's), not your agents.

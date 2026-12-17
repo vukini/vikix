@@ -20,9 +20,9 @@ unset VIKIX_AGENT VIKIX_DIR VIKIX_STATE   # the desktop session's: from an agent
 unset DISPLAY
 here=$(cd "$(dirname "$0")/.." && pwd)
 ql=${VIKIX_QUICKLISP:-$HOME/quicklisp}/setup.lisp
-command -v sbcl >/dev/null && [ -f "$ql" ] || { echo "errors: needs sbcl and Quicklisp; skipped"; exit 0; }
+command -v sbcl >/dev/null && [ -f "$ql" ] || { echo "SKIP: errors: needs sbcl and Quicklisp"; exit 0; }
 sbcl --noinform --non-interactive --load "$ql" --eval '(ql:quickload :stumpwm :silent t)' >/dev/null 2>&1 ||
-  { echo "errors: Quicklisp has no StumpWM; skipped"; exit 0; }
+  { echo "SKIP: errors: Quicklisp has no StumpWM"; exit 0; }
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
 export HOME="$t/home" VIKIX_STATE="$t/state"

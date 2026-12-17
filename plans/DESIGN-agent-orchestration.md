@@ -33,6 +33,8 @@ Each node has a stable task id, human-readable name, task words, graph revision,
 | The result reads clearly | User review | User accepts the pinned result; no automatic green |
 | No errors were raised / the model is confident | None | Not an acceptance condition |
 
+*2026-12-17:* the first milestone is in, for every run and not only for plans with a contract: the runner, the tester, the plan runner, the release, the night run and CI tell *not checked* and *nothing to test* from *passed* (`tests/run.sh`'s header; `outcome` in `lib/handoff.py`), and a run from a narrower base than main vouches for no release. Left of this rule: a worker can still type a check into its own record (`vikix agents handoff check ... --ok`), which the release believes; the evaluator's fields kept from the worker are section 4's.
+
 An empty selection, missing runner, skipped requirement, lost log or parser failure cannot pass a required gate. Documentation-only work can legitimately require scope/link checks and a user review with no executable tests; record that policy before launch. Existing `no-tests` and no-runner behavior remain readable for old plans, shown as *unchecked under legacy policy*, never silently promoted to validated.
 
 **Proposed TOML extension** (illustration only; today's strict parser refuses these new keys). Existing `acceptance` strings stay valid. Add `contract-version = 1` at plan level, `paths`, `risk`, `max-attempts`, and typed nested gates; unversioned plans retain today's behavior.

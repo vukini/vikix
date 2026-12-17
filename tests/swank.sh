@@ -20,7 +20,7 @@ unset VIKIX_AGENT VIKIX_DIR VIKIX_STATE   # the desktop session's: from an agent
 unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME XDG_STATE_HOME
 here=$(cd "$(dirname "$0")/.." && pwd)
 ql=${VIKIX_QUICKLISP:-$HOME/quicklisp}/setup.lisp
-command -v sbcl >/dev/null && [ -f "$ql" ] || { echo "swank: needs sbcl and Quicklisp; skipped"; exit 0; }
+command -v sbcl >/dev/null && [ -f "$ql" ] || { echo "SKIP: swank: needs sbcl and Quicklisp"; exit 0; }
 t=$(mktemp -d)
 server=
 # SBCL with Swank's threads can outlive a TERM: KILL after it, or the

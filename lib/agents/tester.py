@@ -29,8 +29,11 @@ def release_testing(folder):
 
 
 def run_tests(where, runner, changed, base, log):
-    """The runner in WHERE, all it says to LOG. (ok, the failed tests'
-    names, a few lines of the first failure)."""
+    """The runner in WHERE, all it says to LOG. (outcome, the failed or
+    unchecked tests' names, a few lines of why): passed, failed, unchecked
+    (exit 3 and NOT CHECKED: a test it should have had couldn't run) or
+    uncovered (exit 4 and NOTHING TO TEST). The exit alone isn't asked of
+    another project's runner, whose 3 may mean anything: that is failed."""
     cmd = [runner] + (["--changed", base] if changed and base else [])
     os.makedirs(os.path.dirname(log), exist_ok=True)
     with open(log, "w") as out:
@@ -47,23 +50,31 @@ def run_tests(where, runner, changed, base, log):
         text = ""
     failed = re.findall(r"^FAILED: (.*)$", text, re.M)
     names = failed[-1].split() if failed else []
+    if code == 4 and re.search(r"^NOTHING TO TEST", text, re.M):
+        return "uncovered", [], ""
+    missed = re.findall(r"^NOT CHECKED: (.*)$", text, re.M)
+    if code == 3 and missed and not names:
+        why = re.search(r"^not checked here:\n((?:  .*\n)+)", text, re.M)
+        return "unchecked", missed[-1].split(), " | ".join(line.strip() for line in (why.group(1) if why else "").splitlines()[:3])
     ok = code == 0 and not names
     if not ok and not names:
         names = [f"exit {code}"]
     fails = [line.strip() for line in text.splitlines() if line.startswith("FAIL")][:3]
     excerpt = " | ".join(fails) if fails else " | ".join(line.strip() for line in text.splitlines()[-5:])
-    return ok, names, excerpt
+    return "passed" if ok else "failed", names, excerpt
 
 
-def tester_result(folder, name, ok, names, excerpt, took, note=""):
+def tester_result(folder, name, outcome, names, excerpt, took, note=""):
     """The run's result into the desk's record (a check by vikix) and its inbox; said."""
     H = handoff_module()
-    words = (f"passed in {took} s" if ok else f"failed: {', '.join(names)}; {excerpt}")
+    ok = outcome in ("passed", "uncovered")
+    words = {"passed": f"passed in {took} s", "uncovered": "no test covers what changed; nothing was run",
+             "unchecked": f"not checked: {', '.join(names)}; {excerpt}"}.get(outcome, f"failed: {', '.join(names)}; {excerpt}")
     full = ((note + "; ") if note else "") + words
     base = base_of(folder)[0]
 
     def change(r):
-        H.add_check(r, name, ok, "vikix", folder, full[:480])
+        H.add_check(r, name, ok, "vikix", folder, full[:480], outcome=outcome if outcome in H.OUTCOMES else "")
         H.set_changes(r, folder, base)       # what the hand-in shows as changed, read again now
     rec = desk_record(folder, by="vikix", change=change)
     # The desk's task (lib/tasks.py): a failure with the worker gone blocks it
@@ -72,10 +83,12 @@ def tester_result(folder, name, ok, names, excerpt, took, note=""):
     if tid:
         T = tasks_module()
         try:
-            T.tests_moved(tid, ok, names, bool(agents_at(folder)))
+            T.tests_moved(tid, ok, names, bool(agents_at(folder)), what="not checked" if outcome == "unchecked" else "failed")
         except (T.TaskError, OSError):
             pass
-    line = (f"tests passed ({name}, {took} s)" if ok else
+    line = (f"tests passed ({name}, {took} s)" if outcome == "passed" else
+            f"no test covers what changed ({name}): nothing was run" if outcome == "uncovered" else
+            f"tests: {len(names)} not checked ({', '.join(names)}), so not passed: {excerpt}" if outcome == "unchecked" else
             f"tests: {len(names)} failed ({', '.join(names)}); vikix agents test --log {os.path.basename(folder)} shows them")
     if note:
         line += f" [{note}]"
@@ -124,7 +137,7 @@ def test_desk(folder, note=""):
             time.sleep(step)
             waited += step
             topic = release_testing(folder)
-        ok, names, excerpt = run_tests(where, runner, changed, base, log)
+        outcome, names, excerpt = run_tests(where, runner, changed, base, log)
     finally:
         try:
             os.unlink(running)
@@ -133,7 +146,7 @@ def test_desk(folder, note=""):
     name = "tests/run.sh" + (f" --changed {base[:7]}" if changed and base else "")
     if waited:
         note = (note + "; " if note else "") + f"waited {waited} s for a release's tests first"
-    return tester_result(folder, name, ok, names, excerpt, int(time.time() - started) - waited, note)
+    return tester_result(folder, name, outcome, names, excerpt, int(time.time() - started) - waited, note)
 
 
 def changed_covers(where, base):
@@ -400,13 +413,13 @@ def test_batch(own, own_branch, batch):
         base = (git(wt, "rev-parse", own_branch) or "").strip()
         log = os.path.join(STATE, "vikix", "office", "tests", f"batch-{int(time.time())}.log")
         started = time.time()
-        ok, names, excerpt = run_tests(where, runner, changed, base, log)
+        outcome, names, excerpt = run_tests(where, runner, changed, base, log)
         took = int(time.time() - started)
         name = "tests/run.sh" + (f" --changed {base[:7]}" if changed and base else "") + " (batch)"
         for d in merged:
             others = ", ".join(short(o["folder"]) for o in merged if o is not d)
             shutil.copyfile(log, tester_paths(d["folder"])[0])
-            tester_result(d["folder"], name, ok, names, excerpt, took, f"with {others}")
+            tester_result(d["folder"], name, outcome, names, excerpt, took, f"with {others}")
         return dropped
     finally:
         subprocess.run(["git", "-C", own, "worktree", "remove", "--force", wt], capture_output=True, text=True)

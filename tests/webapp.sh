@@ -217,7 +217,7 @@ EOF
   check "the key should run-or-raise by the window class vikix-fastmail: $out" \
     grep -qF 'run ("vikix-webapp launch fastmail" (:CLASS "vikix-fastmail"))' <<<"$out"
 else
-  echo "(webapps.lisp part needs sbcl; skipped here)"
+  echo "SKIP: webapps.lisp part needs sbcl"
 fi
 
 [ "$fail" = 0 ] && echo "webapp: presets, keys, launcher entries, Chromium app windows with their own profiles, and StumpWM's keys and menu"

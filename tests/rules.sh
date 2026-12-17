@@ -71,9 +71,9 @@ said=()
 # --- Without a screen ---------------------------------------------------------
 
 no_screen() {
-  command -v sbcl >/dev/null && [ -f "$ql/setup.lisp" ] || { echo "rules: needs sbcl and Quicklisp; the part without a screen skipped"; return 0; }
+  command -v sbcl >/dev/null && [ -f "$ql/setup.lisp" ] || { echo "SKIP: rules: needs sbcl and Quicklisp; the part without a screen skipped"; return 0; }
   sbcl --noinform --non-interactive --load "$ql/setup.lisp" --eval '(ql:quickload :stumpwm :silent t)' >/dev/null 2>&1 ||
-    { echo "rules: Quicklisp has no StumpWM; the part without a screen skipped"; return 0; }
+    { echo "SKIP: rules: Quicklisp has no StumpWM; the part without a screen skipped"; return 0; }
   mkdir -p "$t/home" "$t/state"
 
   cat > "$t/mine.lisp" <<'LISP'
@@ -697,9 +697,9 @@ no_screen_timed
 on_screen() {
   local wm=${VIKIX_TEST_STUMPWM:-$real_home/.local/bin/stumpwm} need
   for need in Xvfb alacritty xdpyinfo; do
-    command -v "$need" >/dev/null || { echo "rules: needs $need and an X server; the part on a screen skipped"; return 0; }
+    command -v "$need" >/dev/null || { echo "SKIP: rules: needs $need and an X server; the part on a screen skipped"; return 0; }
   done
-  [ -x "$wm" ] || { echo "rules: needs Vikix's StumpWM ($wm); the part on a screen skipped"; return 0; }
+  [ -x "$wm" ] || { echo "SKIP: rules: needs Vikix's StumpWM ($wm); the part on a screen skipped"; return 0; }
   check() { "${@:2}" || { echo "FAIL: $1"; fail=1; }; }
 
   # A free screen and a free port: tests run side by side.
@@ -1131,7 +1131,7 @@ LISP
     check "and they go when the plugins do: $(ask '(princ (remove-duplicates (mapcar (function vikix-rule-owner) *vikix-rules*) :test (function equal)))')" yes '(notany (lambda (o) (eql 0 (search "plugin " o))) (mapcar (function vikix-rule-owner) *vikix-rules*))'
     said+=("the plugins' rules at the pin (inbox's box, agent-waiting's note and Codex's title, named in the bar and a notification)")
   else
-    echo "(the plugins' rules: no copy of the plugins repository here at the pin; skipped)"
+    echo "SKIP: the plugins' rules: no copy of the plugins repository here at the pin"
   fi
 
   check "nothing asked, nothing failed, in the whole run" test -z "$(grep -il 'debugger\|unhandled' "$t/wm.log" 2>/dev/null)"

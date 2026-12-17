@@ -348,7 +348,8 @@ def tests_not_again(folder, rec):
     if pid:
         return f"tests not started again: a run is going at the desk (pid {pid}); its result goes in the record when it ends"
     commit = (H.observe(folder) if os.path.isdir(folder) else {}).get("commit", "")
-    c = H.fresh_check(rec, commit) if commit else None
+    own_branch = base_of(folder)[2]
+    c = H.fresh_check(rec, commit, covers=H.ref_covers(folder, own_branch) if own_branch else None) if commit else None
     if c:
         return f"tests not run again: {c['name']} passed on this commit ({H.when(c['at'])})"
     return ""
@@ -907,6 +908,8 @@ def handoff(argv):
             opts[a] = argv.pop(0) if argv else die(f"{a} needs words")
         elif a in ("--ok", "--failed"):
             opts["ok"] = a == "--ok"
+        elif a in ("--unchecked", "--uncovered"):
+            opts["ok"], opts["outcome"] = a == "--uncovered", a[2:]
         elif a.startswith("-"):
             die(f"vikix agents handoff: {a}? (vikix agents help)")
         else:
@@ -984,11 +987,11 @@ def handoff(argv):
         return 0
     if verb == "check":
         if not words or "ok" not in opts:
-            die("vikix agents handoff check NAME --ok|--failed [--note \"...\"]")
+            die("vikix agents handoff check NAME --ok|--failed|--unchecked|--uncovered [--note \"...\"]")
         rec = desk_record(folder, by=by, change=lambda r: H.add_check(r, " ".join(words), opts["ok"], by, folder,
-                                                                       opts.get("--note", "")))
+                                                                       opts.get("--note", ""), outcome=opts.get("outcome", "")))
         c = rec["checks"][-1]
-        print(f"{short(folder)}: {'passed' if c['ok'] else 'failed'} {c['name']} on {(c['commit'] or '?')[:7]}"
+        print(f"{short(folder)}: {H.check_word(c).lower()}{':' if c.get('outcome') else ''} {c['name']} on {(c['commit'] or '?')[:7]}"
               + (", tree dirty" if c.get("dirty") else ", clean tree") + f" ({by})")
         return 0
     if verb == "session":

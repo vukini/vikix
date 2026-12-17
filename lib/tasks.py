@@ -636,18 +636,18 @@ def set_handoff(tid, handoff, by):
     return update(tid, lambda rec: rec.__setitem__("handoff", copy.deepcopy(handoff or {})))
 
 
-def tests_moved(tid, ok, names, worker_there, by="vikix"):
+def tests_moved(tid, ok, names, worker_there, by="vikix", what="failed"):
     """The tester's result for task TID read into its state: a check that
     failed with the worker gone blocks the task on tests; failed with the
     worker still there, a task in review goes back to running (it reads
-    the inbox and goes on); a check that passed moves nothing. The record,
-    or None."""
+    the inbox and goes on); a check that passed moves nothing. WHAT says
+    how it went: failed, or not checked. The record, or None."""
     by = word(by, "who", 60)
     rec = load(tid)
     if not rec or ok:
         return rec
     status = (rec.get("status") or {}).get("value")
-    why = "tests failed: " + ", ".join(names or [])[:120]
+    why = f"tests {what}: " + ", ".join(names or [])[:120]
     try:
         if not worker_there and status in OPEN_AT_DESK:
             return move(tid, "blocked", by, why, blocked_on="tests")

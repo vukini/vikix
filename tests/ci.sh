@@ -35,4 +35,18 @@ if [ "$status" != 0 ] && [ "${GITHUB_ACTIONS:-}" = true ]; then
   msg=$(tail -40 "$out" | sed -e 's/%/%25/g' -e 's/\r//g' | awk '{printf "%s%%0A", $0}')
   echo "::error title=tests/$name.sh failed (exit $status)::$msg"
 fi
+# A step that skipped, whole or in part, isn't green: the swank step passed
+# for months having run nothing (no Quicklisp on the runner; found
+# 2026-12-17). The ones known to skip there are named in the workflow
+# (VIKIX_TEST_MAY_SKIP), and say so on the run's page.
+if [ "$status" = 0 ] && skips=$(grep '^SKIP: ' "$out"); then
+  msg=$(sed -e 's/%/%25/g' <<<"$skips" | awk '{printf "%s%%0A", $0}')
+  if [[ " ${VIKIX_TEST_MAY_SKIP:-} " == *" $name "* ]]; then
+    [ "${GITHUB_ACTIONS:-}" != true ] || echo "::notice title=tests/$name.sh skipped a part::$msg"
+  else
+    echo "tests/ci.sh: $name skipped something, and the workflow doesn't say it may (VIKIX_TEST_MAY_SKIP): not a pass"
+    [ "${GITHUB_ACTIONS:-}" != true ] || echo "::error title=tests/$name.sh wasn't all run::$msg"
+    status=3
+  fi
+fi
 exit "$status"

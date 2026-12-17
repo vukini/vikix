@@ -497,7 +497,7 @@ if command -v sbcl >/dev/null; then
           grep -oE 'Super\+[A-Za-z0-9+./=`-]*[A-Za-z0-9/=`]' | grep -vE '\.\.|/[a-z]' | sort -u | grep -vxFf <(echo "$known") || true)
   check "the skill names keys Vikix doesn't have: $(echo $stale)" test -z "$stale"
 else
-  echo "(the skill's keys need sbcl; skipped here)"
+  echo "SKIP: the skill's keys need sbcl"
 fi
 
 [ "$fail" = 0 ] && echo "agents: six agents, one guide, a snapshot first, no keys unless needed, local where they can; antigravity from a pinned, checked release"

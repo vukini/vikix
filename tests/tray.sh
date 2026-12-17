@@ -19,11 +19,11 @@ unset VIKIX_AGENT VIKIX_DIR VIKIX_STATE   # the desktop session's: from an agent
 here=$(cd "$(dirname "$0")/.." && pwd)
 wm=${VIKIX_TEST_STUMPWM:-$HOME/.local/bin/stumpwm}
 modules=$HOME/.stumpwm.d/modules
-for need in Xvfb xdpyinfo; do command -v "$need" >/dev/null || { echo "tray: needs $need; skipped"; exit 0; }; done
-[ -x "$wm" ] || { echo "tray: needs Vikix's StumpWM; skipped"; exit 0; }
-[ -f "$modules/modeline/stumptray/stumptray.asd" ] || { echo "tray: needs StumpWM's contrib modules; skipped"; exit 0; }
-ls -d "$HOME"/quicklisp/dists/*/software/*xembed* >/dev/null 2>&1 || { echo "tray: needs Quicklisp's xembed; skipped"; exit 0; }
-python3 -c 'import gi; gi.require_version("Gtk", "3.0")' 2>/dev/null || { echo "tray: needs python3's GTK 3; skipped"; exit 0; }
+for need in Xvfb xdpyinfo; do command -v "$need" >/dev/null || { echo "SKIP: tray: needs $need"; exit 0; }; done
+[ -x "$wm" ] || { echo "SKIP: tray: needs Vikix's StumpWM"; exit 0; }
+[ -f "$modules/modeline/stumptray/stumptray.asd" ] || { echo "SKIP: tray: needs StumpWM's contrib modules"; exit 0; }
+ls -d "$HOME"/quicklisp/dists/*/software/*xembed* >/dev/null 2>&1 || { echo "SKIP: tray: needs Quicklisp's xembed"; exit 0; }
+python3 -c 'import gi; gi.require_version("Gtk", "3.0")' 2>/dev/null || { echo "SKIP: tray: needs python3's GTK 3"; exit 0; }
 
 t=$(mktemp -d); pids=()
 cleanup() { for p in "${pids[@]}"; do kill "$p" 2>/dev/null || true; done; rm -rf "$t"; }

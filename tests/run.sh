@@ -28,6 +28,21 @@
 # to its own temporary folder, display and ports. A screen test that fails
 # runs once more with the machine to itself, and counts as passed when it
 # passes then (noted in ~/.local/state/vikix/test-flakes.log; see below).
+#
+# How a run ends, its last line and its exit:
+#   0  all passed: NAMES           every test chosen ran, whole, and passed
+#   1  FAILED: NAMES
+#   3  NOT CHECKED: NAMES          none failed, but a test chosen couldn't run
+#                                  here, or said SKIP: for a part of it. Never
+#                                  a pass: a run where twenty screen tests
+#                                  skipped once said all passed (2026-10-19)
+#   4  NOTHING TO TEST: ...        --changed, and no test covers the change (a
+#                                  plan, a design): nothing was checked, which
+#                                  whoever asked may accept, but not as a pass
+# A test that can't check something here prints a line SKIP: what (why) and
+# goes on. VIKIX_TEST_MAY_SKIP="NAMES" (or all) is your word that those may
+# skip on this machine; the run says which did, and its record at the desk
+# never stands in for the release's own run.
 # GitHub runs them too: .github/workflows/test.yml.
 
 set -uo pipefail
@@ -59,10 +74,13 @@ case $mode in
   *) mode=--names ;;
 esac
 tests=(lint)
-if command -v sbcl >/dev/null; then tests+=(lisp); else echo "(lisp needs sbcl; skipped here)"; fi
-tests+=(battery power memory gestures home services ledger rollback lisp-stage session image theme theme-import bar rofi wallpaper mimeapps examples dev-ai translate-guides notes project drives firmware hardware fingerprint firewall updates doctor notifications idle lock queue release lazarus capture nightlight update try windows vm steam ai ai-local llm ai-keys agents debug dictate voice lisp-apps esploro cuis music hype publish winapps learn mcp swank errors bitwarden plugin records grok obsidian docs-check screens wifi network nodes docs vk webapp features nvim emacs editor-theme welcome menu docs-open nyxt pkg oneline installer man changed-map day back viri main drawer hold layouts rules keys reload resume palette used registry maps why what gather workspaces refile office titles house handoff tester reconnect plan tasks scheduler office-ui codex confine tray focus propose door socket events focus-time pixmaps night times soak rescue)
-if command -v restic >/dev/null; then tests+=(backup versions); else echo "(backup and versions need restic; skipped here)"; fi
-if command -v makeinfo >/dev/null; then tests+=(info); else echo "(info needs makeinfo; skipped here)"; fi
+# A test this machine can't run at all: the test, and what it needs. One the
+# run would have had is not checked, said at the end.
+declare -A absent=()
+if command -v sbcl >/dev/null; then tests+=(lisp); else absent[lisp]="needs sbcl"; fi
+tests+=(battery power memory gestures home services ledger rollback lisp-stage session image theme theme-import bar rofi wallpaper mimeapps examples dev-ai translate-guides notes project drives firmware hardware fingerprint firewall updates doctor notifications idle lock queue release lazarus capture nightlight update try windows vm steam ai ai-local llm ai-keys agents debug dictate voice lisp-apps esploro cuis music hype publish winapps learn mcp swank errors bitwarden plugin records grok obsidian docs-check screens screens-mend wifi network nodes docs vk webapp features nvim emacs editor-theme welcome menu docs-open nyxt pkg oneline installer man changed-map day back viri main drawer hold layouts rules keys reload resume palette used registry maps why what gather workspaces refile office titles house handoff tester reconnect plan tasks scheduler office-ui codex confine tray focus propose door socket events focus-time pixmaps night times soak rescue)
+if command -v restic >/dev/null; then tests+=(backup versions); else absent[backup]="needs restic"; absent[versions]="needs restic"; fi
+if command -v makeinfo >/dev/null; then tests+=(info); else absent[info]="needs makeinfo"; fi
 # --quick leaves these out (the run says so); the full run and GitHub keep them.
 slow=(examples lazarus)
 if [ "$mode" = --quick ] || [ "$mode" = --changed ]; then
@@ -73,12 +91,36 @@ if [ "$mode" = --quick ] || [ "$mode" = --changed ]; then
 elif command -v xbps-query >/dev/null && [ "$(id -u)" -ne 0 ]; then
   tests+=(packages dry-run)
 else
-  echo "(packages and dry-run need Void and a normal user; skipped here)"
+  absent[packages]="needs Void and a normal user"; absent[dry-run]="needs Void and a normal user"
 fi
 [ "$mode" = --all ] && tests+=(editors)
 
+# The run into the desk's record (vikix agents handoff check), when it ran
+# at a desk: the tester at the hand-in and the release then see a run that
+# passed on this very commit and don't run it again (one commit was tested
+# three times in an hour, 2026-10-16). Not a run a test started (VIKIX_TEST_RUN
+# was set as it began); nothing said, and a folder that is no desk is refused
+# by the command itself.
+record_run() {   # record_run --ok|--failed|--unchecked|--uncovered NOTE
+  [ -z "$nested" ] || return 0
+  local top; top=$(cd .. && pwd -P)
+  [ -x "$top/bin/vikix-agents" ] || return 0
+  local name="tests/run.sh"
+  case $mode in
+    --names) name="tests/run.sh ${tests[*]}" ;;
+    --changed) name="tests/run.sh --changed $changed_ref" ;;
+    '') ;;
+    *) name="tests/run.sh $mode" ;;
+  esac
+  # Words past the runner's own make it nobody's whole run (check_width in
+  # lib/handoff.py): the release then runs its own.
+  [ "${#waived[@]}" -eq 0 ] || name="$name (may skip: ${waived[*]})"
+  timeout 20 "$top/bin/vikix-agents" handoff check "$name" "$1" --note "$2" --desk "$top" >/dev/null 2>&1 || true
+}
+waived=()
+
 if [ "$mode" = --names ]; then
-  tests=()
+  tests=() absent=()
   for t in "$@"; do
     [ -x "./$t.sh" ] || { echo "no test $t (tests/$t.sh)" >&2; exit 2; }
     tests+=("$t")
@@ -90,16 +132,34 @@ elif [ "$mode" = --changed ]; then
   # runs past their deadline in a day (2026-10-11); a change that reaches
   # one names it, and tests/run.sh rescue runs it by itself.
   changed_ref=${2:-origin/main}
-  mapfile -t wanted < <(./changed.sh "$changed_ref")
-  if [ "${wanted[*]}" = all ]; then
+  # Its exit is asked, not only its words: a map that died says nothing, as
+  # one does that found nothing to test.
+  picked=$(./changed.sh "$changed_ref") || { echo "tests/changed.sh failed: which tests the change reaches isn't known" >&2; exit 2; }
+  mapfile -t wanted <<<"$picked"
+  if [ "$picked" = all ]; then
     wanted=()
     for t in "${tests[@]}"; do [[ " times soak rescue " == *" $t "* ]] || wanted+=("$t"); done
     echo "(the changes reach too far to pick: the quick set, less times, soak and rescue, which run alone)"
+  else
+    # A test the map names and this run hasn't: left out on purpose (the slow
+    # ones) is said; one this machine can't run, or the list above doesn't
+    # know, is not checked. Both used to vanish without a word.
+    out=()
+    for t in $picked; do
+      [[ " ${tests[*]} " == *" $t "* || -n "${absent[$t]:-}" ]] && continue
+      if [[ " ${slow[*]} packages dry-run editors " == *" $t "* ]]; then out+=("$t"); else absent[$t]="not in tests/run.sh's list"; fi
+    done
+    [ "${#out[@]}" -eq 0 ] || echo "(the changes reach these too, which --changed leaves out: ${out[*]}; tests/run.sh ${out[*]} runs them)"
+    for t in "${!absent[@]}"; do [[ " ${wanted[*]} " == *" $t "* ]] || unset "absent[$t]"; done
   fi
   kept=()
   for t in "${tests[@]}"; do [[ " ${wanted[*]} " == *" $t "* ]] && kept+=("$t"); done
   tests=("${kept[@]}")
-  if [ "${#tests[@]}" -eq 0 ]; then echo "nothing changed that a test covers"; exit 0; fi
+  if [ "${#tests[@]}" -eq 0 ] && [ "${#absent[@]}" -eq 0 ]; then
+    echo "NOTHING TO TEST: nothing changed that a test covers"
+    record_run --uncovered "no test covers what changed"
+    exit 4
+  fi
   echo "(for what changed: ${tests[*]})"
 fi
 
@@ -337,33 +397,33 @@ echo
 # The slow ones, so a run that takes long says why.
 echo "slowest: $(printf '%s\n' "${took[@]}" | sort -rn | head -5 | awk '{printf "%s %ss  ", $2, $1}')"
 
-# The run into the desk's record (vikix agents handoff check), when it ran
-# at a desk: the tester at the hand-in and the release then see a run that
-# passed on this very commit and don't run it again (one commit was tested
-# three times in an hour, 2026-10-16). Not a run a test started (VIKIX_TEST_RUN
-# was set as it began); nothing said, and a folder that is no desk is refused
-# by the command itself.
-record_run() {
-  [ -z "$nested" ] || return 0
-  local top; top=$(cd .. && pwd -P)
-  [ -x "$top/bin/vikix-agents" ] || return 0
-  local name="tests/run.sh" state=--ok
-  case $mode in
-    --names) name="tests/run.sh ${tests[*]}" ;;
-    --changed) name="tests/run.sh --changed $changed_ref" ;;
-    '') ;;
-    *) name="tests/run.sh $mode" ;;
-  esac
-  [ "${#failed[@]}" -eq 0 ] || state=--failed
-  timeout 20 "$top/bin/vikix-agents" handoff check "$name" "$state" --note "$1" --desk "$top" >/dev/null 2>&1 || true
+# What wasn't checked: the tests this machine can't run, and the SKIP: lines
+# of those that ran and passed. The user's word lets some through, said.
+may_skip() { [[ " ${VIKIX_TEST_MAY_SKIP:-} " == *" $1 "* || " ${VIKIX_TEST_MAY_SKIP:-} " == *" all "* ]]; }
+unchecked=() whys=()
+not_checked() {   # not_checked TEST WHY
+  if may_skip "$1"; then waived+=("$1"); else unchecked+=("$1"); fi
+  whys+=("$1: $2")
 }
+for t in $(printf '%s\n' "${!absent[@]}" | sort); do not_checked "$t" "${absent[$t]}"; done
+ran=()
+for t in "${tests[@]}"; do
+  if [[ " ${failed[*]} " != *" $t "* ]] && why=$(grep -m1 '^SKIP: ' "$logs/$t.out" 2>/dev/null); then
+    not_checked "$t" "${why#SKIP: }"
+  else ran+=("$t"); fi
+done
+[ "${#whys[@]}" -eq 0 ] || { echo "not checked here:"; printf '  %s\n' "${whys[@]}"; }
+[ "${#waived[@]}" -eq 0 ] || echo "(VIKIX_TEST_MAY_SKIP lets these skip: ${waived[*]})"
 [ "${#flaky[@]}" -eq 0 ] || echo "(passed only once more alone, a timing flake: ${flaky[*]}; noted in $flakes_log)"
-if [ "${#failed[@]}" -eq 0 ]; then
-  echo "all passed: ${tests[*]}"
-  record_run "${#tests[@]} tests in $SECONDS s ($load_at_start as the run began)${flaky[0]:+; passed only once more alone: ${flaky[*]}}"
-else
+if [ "${#failed[@]}" -gt 0 ]; then
   echo "($load_at_start as the run began)"
   echo "FAILED: ${failed[*]}"
-  record_run "failed: ${failed[*]} ($load_at_start as the run began)"
+  record_run --failed "failed: ${failed[*]} ($load_at_start as the run began)"
   exit 1
+elif [ "${#unchecked[@]}" -gt 0 ] || [ "${#ran[@]}" -eq 0 ]; then
+  echo "NOT CHECKED: ${unchecked[*]:-${waived[*]}}"
+  record_run --unchecked "not checked: $(printf '%s; ' "${whys[@]}" | cut -c1-300)"
+  exit 3
 fi
+echo "all passed: ${ran[*]}"
+record_run --ok "${#ran[@]} tests in $SECONDS s ($load_at_start as the run began)${flaky[0]:+; passed only once more alone: ${flaky[*]}}"

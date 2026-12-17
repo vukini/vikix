@@ -68,7 +68,7 @@ if command -v emacs >/dev/null; then
   check "Emacs: a second theme of yours should bring its own colours: $out" test "$out" = "mine2 #304050 1"
   theme vikix-dark
 else
-  echo "(the Emacs part needs Emacs; skipped here)"
+  echo "SKIP: the Emacs part needs Emacs"
 fi
 
 # --- Neovim ------------------------------------------------------------------------------
@@ -87,7 +87,7 @@ if command -v nvim >/dev/null; then
     out=$(nv 'vim.cmd.colorscheme "vikix"; io.write(string.format("%s #%06x", vim.g.colors_name, vim.api.nvim_get_hl(0, { name = "Normal" }).bg))')
     check "Neovim: the vikix scheme should be the palette's colours: $out" test "$out" = "vikix #000000"
   else
-    echo "(Neovim's vikix scheme needs mini.base16, which Vikix's Neovim installs; skipped here)"
+    echo "SKIP: Neovim's vikix scheme needs mini.base16, which Vikix's Neovim installs"
   fi
   # A running Neovim: vikix theme calls apply() in it, through its socket.
   sock="$XDG_RUNTIME_DIR/nvim.4242.0"

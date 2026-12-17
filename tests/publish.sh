@@ -337,7 +337,7 @@ X
       "$book/out/small-test-book.epub" --to "$t/real-reader" --format azw3 2>&1) || true
     check "real Calibre converts the test EPUB to AZW3: $out" test -s "$t/real-reader/small-test-book.azw3"
   else
-    echo "publish: Calibre not installed; real EPUB to AZW3 conversion skipped"
+    echo "SKIP: publish: Calibre not installed; real EPUB to AZW3 conversion skipped"
   fi
   check "after building just the EPUB" test ! -e "$book/out/small-test-book.pdf"
   rm -rf "$media/KINDLE"; mkdir -p "$media/KOBOeReader/.kobo"

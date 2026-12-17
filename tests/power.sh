@@ -98,5 +98,5 @@ if command -v sbcl >/dev/null; then
   } > "$t/bar.lisp"
   sbcl --noinform --script "$t/bar.lisp"
 else
-  echo 'power: SBCL missing; bar formatter check skipped'
+  echo 'SKIP: power: SBCL missing; bar formatter check skipped'
 fi

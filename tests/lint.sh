@@ -138,6 +138,23 @@ else
   echo "ci: every test the workflow runs is in tests/ and in tests/run.sh's list"
 fi
 
+# A test that can't check something here says SKIP: at the line's start, the
+# one shape tests/run.sh and tests/ci.sh read: said any other way it would
+# count as passed. And every test is in the runner's list: screens-mend, the
+# stuck screen's, was in none for a week, so nothing ran it (2026-12-17).
+bad=$(grep -nE '(echo|printf) .*(skipped|not tried)' tests/*.sh tests/lib/*.sh |
+  grep -vE '^tests/(run|ci|lint)\.sh:|SKIP: |check "|"\$fail" = 0' || true)
+for f in tests/*.sh; do
+  n=$(basename "$f" .sh)
+  case $n in run|ci|changed) continue ;; esac
+  grep -qx -- "$n" <<<"$in_run" || bad="$bad${bad:+$'\n'}$f: not in tests/run.sh's list, so nothing runs it"
+done
+if [ -n "$bad" ]; then
+  echo "FAIL skips: a test skips without SKIP: at the start of the line, or is in no list:"; echo "$bad" | sed 's/^/  /'; fail=1
+else
+  echo "skips: every test says SKIP: when it skips, and is in tests/run.sh's list"
+fi
+
 # `vikix what`'s pages are public, and a user's books may not be: Vikix's
 # pages point at its own guides, the manuals and its own files, never at a
 # chapter (plans/DESIGN-what.md). The command's own check says which page does.

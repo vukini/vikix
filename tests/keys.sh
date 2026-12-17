@@ -23,9 +23,9 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 wm=${VIKIX_TEST_STUMPWM:-$HOME/.local/bin/stumpwm}
 ql=$HOME/quicklisp
 for need in Xvfb xdotool setxkbmap alacritty xdpyinfo; do
-  command -v "$need" >/dev/null || { echo "keys: needs $need and an X server; skipped"; exit 0; }
+  command -v "$need" >/dev/null || { echo "SKIP: keys: needs $need and an X server"; exit 0; }
 done
-[ -x "$wm" ] || { echo "keys: needs Vikix's StumpWM ($wm); skipped"; exit 0; }
+[ -x "$wm" ] || { echo "SKIP: keys: needs Vikix's StumpWM ($wm)"; exit 0; }
 
 t=$(mktemp -d)
 pids=()

@@ -29,10 +29,10 @@ export VIKIX_SWANK_PORT=9   # never the live desktop's Swank: vikix eval from a 
 unset VIKIX_AGENT VIKIX_DIR VIKIX_STATE   # the desktop session's: from an agent's shell they'd point a test at the real ~/vikix and state, and hide the keys
 unset DISPLAY XDG_STATE_HOME XDG_CONFIG_HOME VIKIX_BWRAP VIKIX_DBUS_PROXY DBUS_SESSION_BUS_ADDRESS XAUTHORITY GIT_CONFIG_COUNT
 here=$(cd "$(dirname "$0")/.." && pwd)
-command -v bwrap >/dev/null || { echo "(confine needs bubblewrap; skipped here)"; exit 0; }
+command -v bwrap >/dev/null || { echo "SKIP: confine needs bubblewrap"; exit 0; }
 # Some systems (Ubuntu's AppArmor, GitHub's runners) let no user make a
 # namespace; the sandbox can't be there, and saying so is all there is.
-bwrap --ro-bind / / true 2>/dev/null || { echo "(confine: this machine lets bubblewrap make no namespace; skipped here)"; exit 0; }
+bwrap --ro-bind / / true 2>/dev/null || { echo "SKIP: confine: this machine lets bubblewrap make no namespace"; exit 0; }
 # Not under /tmp: the sandbox has a /tmp of its own, where a refusal would prove nothing.
 mkdir -p "${XDG_CACHE_HOME:-$HOME/.cache}"
 t=$(mktemp -d -p "${XDG_CACHE_HOME:-$HOME/.cache}" vikix-confine-test.XXXXXX); t=$(readlink -f "$t")
@@ -227,7 +227,7 @@ IN
   for _ in $(seq 50); do [ -n "$(pgrep -f "xdg-dbus-proxy.*$XDG_RUNTIME_DIR" || true)" ] || break; sleep 0.1; done
   check "the proxy goes with the session" test -z "$(pgrep -f "xdg-dbus-proxy.*$XDG_RUNTIME_DIR" || true)"
 else
-  echo "(confine: no dbus-daemon or xdg-dbus-proxy; notifications not tried)"
+  echo "SKIP: confine: no dbus-daemon or xdg-dbus-proxy; notifications not tried"
 fi
 
 [ "$fail" = 0 ] && echo "confine: all passed"

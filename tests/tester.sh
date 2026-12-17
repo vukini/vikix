@@ -115,6 +115,23 @@ out=$(agents test a)
 check "a tester at work on the desk refuses a second: $out" grep -q "book-a: a tester is at work there already (pid $$)" <<<"$out"
 rm -f "$HOME/.local/state/vikix/office/tests/$id_a.running"
 
+# --- Neither passed nor failed ----------------------------------------------------------------
+# The runner's own words for it (tests/run.sh): the record says so, and nothing takes it for a pass.
+cp "$t/src/book-a/tests/run.sh" "$t/run.sh.kept"
+printf '#!/bin/sh\n# --changed\nprintf "not checked here:\\n  ink: needs a press\\nNOT CHECKED: ink\\n"; exit 3\n' > "$t/src/book-a/tests/run.sh"
+out=$(agents test a)
+check "a test that couldn't run is not checked, and why: $out" grep -q 'book-a: tests: 1 not checked (ink), so not passed: ink: needs a press' <<<"$out"
+out=$(agents handoff a)
+check "the record says NOT CHECKED: $(grep -A1 'NOT CHECKED' <<<"$out")" grep -q '^  NOT CHECKED  tests/run.sh --changed' <<<"$out"
+printf '#!/bin/sh\n# --changed\necho "NOTHING TO TEST: nothing changed that a test covers"; exit 4\n' > "$t/src/book-a/tests/run.sh"
+out=$(agents test a)
+check "a change no test covers is said as that, not as passed: $out" grep -q 'book-a: no test covers what changed (tests/run.sh --changed .*): nothing was run' <<<"$out"
+check "and kept so" grep -q '^  no test covers it  tests/run.sh --changed' <<<"$(agents handoff a)"
+printf '#!/bin/sh\n# --changed\necho "some other runner"; exit 3\n' > "$t/src/book-a/tests/run.sh"
+out=$(agents test a)
+check "another runner's exit 3 is a failure: $out" grep -q 'book-a: tests: 1 failed (exit 3)' <<<"$out"
+cp "$t/run.sh.kept" "$t/src/book-a/tests/run.sh"
+
 # --- Every desk in review: a batch of the disjoint, the overlapping alone ---------------------
 # A second apart: the batch takes the desks in the order they went to review, a record's
 # time is in whole seconds, and two of the same second come in the folder's own order

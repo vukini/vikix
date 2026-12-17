@@ -34,7 +34,7 @@ check() { "${@:2}" || { echo "FAIL: $1"; fail=1; }; }
 ai() { bash "$here/bin/vikix-local-ai" "$@"; }
 
 if ! python3 -c 'from compression import zstd' 2>/dev/null; then
-  echo "ai-local: needs Python 3.14's zstd; skipped"; exit 0
+  echo "SKIP: ai-local: needs Python 3.14's zstd"; exit 0
 fi
 
 # A stand-in release: bin/ollama (a script noting what it's asked), CPU and

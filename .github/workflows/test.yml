@@ -37,6 +37,14 @@ on:
   schedule:
     - cron: "17 4 * * 1"     # Mondays, 04:17 UTC
 
+# The tests that can't run whole on GitHub's machines, and what they lack:
+# bar (Iosevka and fontTools), examples (the compilers Ubuntu's runner
+# hasn't), door (an X server), confine (dbus-daemon, xdg-dbus-proxy). Any
+# other SKIP: fails its step (tests/ci.sh). swank has no step: without
+# Quicklisp it would check nothing; it runs on the laptop.
+env:
+  VIKIX_TEST_MAY_SKIP: bar examples door confine
+
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -151,9 +159,6 @@ jobs:
       - name: mcp
         if: ${{ !cancelled() }}
         run: tests/ci.sh mcp
-      - name: swank
-        if: ${{ !cancelled() }}
-        run: tests/ci.sh swank
       - name: webapp
         if: ${{ !cancelled() }}
         run: tests/ci.sh webapp

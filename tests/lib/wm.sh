@@ -42,9 +42,9 @@ wm_cleanup() {
 wm_setup() {
   local name=$1 need n
   for need in Xvfb xdotool alacritty; do
-    command -v "$need" >/dev/null || { echo "$name: needs $need and an X server; skipped"; exit 0; }
+    command -v "$need" >/dev/null || { echo "SKIP: $name: needs $need and an X server"; exit 0; }
   done
-  [ -x "$wm" ] || { echo "$name: needs Vikix's StumpWM ($wm); skipped"; exit 0; }
+  [ -x "$wm" ] || { echo "SKIP: $name: needs Vikix's StumpWM ($wm)"; exit 0; }
   t=$(mktemp -d)
   trap wm_cleanup EXIT
   # A free screen and a free port: tests run side by side.

@@ -231,8 +231,10 @@
                        project's own) and the commits past it are read
                        from git at every write and at the tester's run,
                        signed vikix, never typed. Fifty of each are kept
-  vikix agents handoff check NAME --ok|--failed [--note "..."] [--desk DESK]
-                       a check that ran (the command), and whether it passed.
+  vikix agents handoff check NAME --ok|--failed|--unchecked|--uncovered [--note "..."] [--desk DESK]
+                       a check that ran (the command), and whether it passed;
+                       --unchecked: a test of it couldn't run here, which is
+                       no pass; --uncovered: no test covers the change.
                        Kept with the commit it ran on and whether the tree
                        was dirty, read by Vikix
   vikix agents handoff session PROVIDER ID [--desk DESK]

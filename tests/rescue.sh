@@ -31,9 +31,9 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 wm=${VIKIX_TEST_STUMPWM:-$HOME/.local/bin/stumpwm}
 ql=$HOME/quicklisp
 for need in Xvfb xdotool alacritty xdpyinfo; do
-  command -v "$need" >/dev/null || { echo "rescue: needs $need and an X server; skipped"; exit 0; }
+  command -v "$need" >/dev/null || { echo "SKIP: rescue: needs $need and an X server"; exit 0; }
 done
-[ -x "$wm" ] || { echo "rescue: needs Vikix's StumpWM ($wm); skipped"; exit 0; }
+[ -x "$wm" ] || { echo "SKIP: rescue: needs Vikix's StumpWM ($wm)"; exit 0; }
 
 t=$(mktemp -d)
 pids=()
@@ -189,7 +189,7 @@ if PATH=$real_path command -v i3lock >/dev/null && PATH=$real_path command -v pi
   check "nothing is left raising it after it's unlocked" test -z "$(pgrep -P "$locker" 2>/dev/null)"
   said_lock=", the lock screen kept in front of a raised window"
 else
-  echo "(the lock part needs i3lock and picom; skipped here)"
+  echo "SKIP: the lock part needs i3lock and picom"
   said_lock=""
 fi
 

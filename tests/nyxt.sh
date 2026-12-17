@@ -247,7 +247,7 @@ V
   check "a taken port doesn't stop Nyxt" grep -qx 'taken port NYXT-GOES-ON' <<<"$out"
   check "and is logged" grep -qx 'taken warned T' <<<"$out"
 else
-  echo "nyxt: no sbcl, the Lisp part skipped"
+  echo "SKIP: nyxt: no sbcl, the Lisp part skipped"
 fi
 
 # --- The starter config.lisp: Vikix's part when it's there, and on without it

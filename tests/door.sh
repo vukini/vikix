@@ -29,7 +29,7 @@ unset VIKIX_AGENT VIKIX_DIR VIKIX_STATE   # the desktop session's: from an agent
 here=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=tests/lib/wm.sh
 . "$here/tests/lib/wm.sh"       # check, fail, and the hidden desktop for the end
-command -v sbcl >/dev/null || { echo "door: needs sbcl; skipped"; exit 0; }
+command -v sbcl >/dev/null || { echo "SKIP: door: needs sbcl"; exit 0; }
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
 

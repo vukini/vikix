@@ -17,7 +17,7 @@ trap 'rm -rf "$t"' EXIT
 set +e
 out=$(bash "$here/lib/times-measure.sh" 2>"$t/err"); code=$?
 set -e
-if [ "$code" = 2 ]; then echo "times: $(cat "$t/err"); skipped"; exit 0; fi
+if [ "$code" = 2 ]; then echo "SKIP: times: $(cat "$t/err")"; exit 0; fi
 [ "$code" = 0 ] || { echo "FAIL: measuring: $(cat "$t/err")"; exit 1; }
 # A busy machine (other sessions' tests, an update) slows everything for a
 # while: a measure over its limit is taken again once, and the quicker counts.

@@ -1540,6 +1540,8 @@ named): its title, the acts the queue takes on it, and its record."
                 (let ((label-width 9))
                   (vikix-office--field width chars label-width
                                        (cond ((eq (alist-get 'skipped c) t) (propertize "skipped" 'face 'warning))
+                                             ((equal (alist-get 'outcome c) "unchecked") (propertize "not checked" 'face 'error))
+                                             ((equal (alist-get 'outcome c) "uncovered") (propertize "no test covers it" 'face 'warning))
                                              ((eq (alist-get 'ok c) t) (propertize "passed" 'face 'success))
                                              (t (propertize "failed" 'face 'error)))
                                        (vikix-office--text (alist-get 'name c)))

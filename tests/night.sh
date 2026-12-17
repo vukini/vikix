@@ -36,6 +36,7 @@ case \$(cat "$t/runner-mode") in
   flaky)  echo "(passed only once more alone, a timing flake: docs; noted in /x/test-flakes.log)"; echo "all passed: lint docs"; exit 0 ;;
   fail)   echo "=== palette (3s)"; echo "FAIL: a thing"; echo "FAILED: palette docs"; exit 1 ;;
   silent) exit 0 ;;
+  skips)  echo "NOT CHECKED: tray keys"; exit 3 ;;
   tty)    (sleep 0.3; read -r x < /dev/tty) 2>/dev/null; echo "all passed: lint"; exit 0 ;;
   hang)   trap 'echo "stopped before the end:"; echo "  FAILED: viri"; exit 124' TERM; sleep 60 & wait \$!; exit 0 ;;
 esac
@@ -145,10 +146,13 @@ night --now
 check "a runner that ends well saying nothing is unsure, exit 1: $code: $(detail)" test "$code" = 1
 check "the verdict unsure" test "$(verdict)" = unsure
 check "not green: $(detail)" test "$(detail)" = "the runner ended well but never said all passed"
+printf 'skips\n' > "$t/runner-mode"
+night --now
+check "a night whose tests couldn't all run is unsure, naming them: $code: $(verdict): $(detail)" test "$code $(verdict) $(detail)" = "1 unsure not checked: tray keys"
 VIKIX_NIGHT_RUNNER="$t/no-such-runner" night --now
 check "no runner is failed, never green: $code: $(detail)" test "$code" = 1
 check "naming it: $(detail)" test "$(detail)" = "no runner at $t/no-such-runner"
-check "each told: $(notified)" test "$(notified)" = 4
+check "each told: $(notified)" test "$(notified)" = 5
 
 echo "--- one night run at a time, a signal ends the runner's tree, and the logs kept to fourteen"
 printf 'hang\n' > "$t/runner-mode"

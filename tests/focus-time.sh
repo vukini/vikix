@@ -20,8 +20,8 @@ unset VIKIX_AGENT VIKIX_DIR VIKIX_STATE   # the desktop session's: from an agent
 export DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/vikix-test-bus   # never the real session's notifications
 here=$(cd "$(dirname "$0")/.." && pwd)
 wm=${VIKIX_TEST_STUMPWM:-$HOME/.local/bin/stumpwm}
-for need in Xvfb xdpyinfo; do command -v "$need" >/dev/null || { echo "focus-time: needs $need; skipped"; exit 0; }; done
-[ -x "$wm" ] || { echo "focus-time: needs Vikix's StumpWM; skipped"; exit 0; }
+for need in Xvfb xdpyinfo; do command -v "$need" >/dev/null || { echo "SKIP: focus-time: needs $need"; exit 0; }; done
+[ -x "$wm" ] || { echo "SKIP: focus-time: needs Vikix's StumpWM"; exit 0; }
 t=$(mktemp -d); pids=()
 cleanup() { for p in "${pids[@]}"; do kill "$p" 2>/dev/null || true; done; rm -rf "$t"; }
 trap cleanup EXIT

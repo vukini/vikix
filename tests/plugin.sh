@@ -208,7 +208,7 @@ if [ -d "$plugins_repo/.git" ] && git -C "$plugins_repo" cat-file -e "$pin^{comm
   clashes=$(awk '{n[$1]++; o[$1]=o[$1] " " $2 ($3 ? " " $3 : "")} END {for (k in n) if (n[k] > 1) print k ":" o[k]}' "$t/owners")
   check "no key should have two owners at the plugins' pin: $clashes" test -z "$clashes"
 else
-  echo "(the plugins' keys against Vikix's: no copy of the plugins repository here at the pin; skipped)"
+  echo "SKIP: the plugins' keys against Vikix's: no copy of the plugins repository here at the pin"
 fi
 
 # --- a plugin from another repository ----------------------------------------

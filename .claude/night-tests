@@ -173,6 +173,8 @@ if [ "$code" = 0 ] && grep -q '^all passed:' "$log"; then
   n=$(grep '^all passed:' "$log" | tail -1 | awk '{print NF - 2}')
   flaky=$(sed -n 's/^(passed only once more alone, a timing flake: \(.*\); noted in.*/\1/p' "$log" | tail -1)
   finish ok "$n tests passed${flaky:+, once more alone: $flaky}"
+elif [ "$code" = 3 ] && grep -q '^NOT CHECKED: ' "$log"; then
+  finish unsure "not checked: $(sed -n 's/^NOT CHECKED: //p' "$log" | tail -1)"
 elif [ "$code" = 124 ] || [ "$code" = 137 ]; then
   failed=$(sed -n 's/^  FAILED: //p' "$log" | tail -1)
   finish stopped "stopped at the bound of ${limit}s${failed:+; failed before it: $failed}"

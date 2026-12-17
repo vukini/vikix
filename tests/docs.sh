@@ -692,7 +692,7 @@ PY
   rm "$HOME/src/music/scan.pdf"; d index >/dev/null
   check "a PDF gone is gone" test "$(d find scan --source repo)" = "nothing found"
 else
-  echo "(no pdftotext here: the PDF part is skipped)"
+  echo "SKIP: no pdftotext here: the PDF part is skipped"
 fi
 
 # Asking: the documents found for the question go to the model, local

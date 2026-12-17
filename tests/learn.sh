@@ -19,7 +19,7 @@ export EMACS_SOCKET_NAME=/nonexistent/emacs-server   # never the live desktop's 
 unset VIKIX_AGENT VIKIX_DIR VIKIX_STATE   # the desktop session's: from an agent's shell they'd point a test at the real ~/vikix and state, and hide the keys
 unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME XDG_STATE_HOME
 here=$(cd "$(dirname "$0")/.." && pwd)
-command -v cc >/dev/null || { echo "(learn needs a C compiler; skipped here)"; exit 0; }
+command -v cc >/dev/null || { echo "SKIP: learn needs a C compiler"; exit 0; }
 t=$(mktemp -d)
 watch_pid=
 trap 'kill "$watch_pid" 2>/dev/null || true; rm -rf "$t"' EXIT
@@ -93,7 +93,7 @@ if printf 'int main(void){return 0;}\n' | cc -fsanitize=address,undefined -x c -
   check "ASan should say where it read: $out" grep -q 'in my_strlen, exercise.c:[0-9]' <<<"$out"
   check "without the shadow-byte map: $out" bash -c "! grep -q 'Shadow' <<<\"\$1\"" _ "$out"
 else
-  echo "(no sanitizers here: their wrong answers are tested where libsanitizer is installed)"
+  echo "SKIP: no sanitizers here: their wrong answers are tested where libsanitizer is installed"
 fi
 
 # --- the runner ----------------------------------------------------------------------

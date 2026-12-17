@@ -65,7 +65,7 @@ if command -v sbcl >/dev/null; then
   check "the bare word should be left as it is" grep -qxF 'wifi => wifi' <<< "$bars"
   [ "$fail" = 0 ] && echo "bar: the Wi-Fi field is three bars by the signal, and the name"
 else
-  echo "(no sbcl here: the Wi-Fi field's bars are skipped)"
+  echo "SKIP: no sbcl here: the Wi-Fi field's bars are skipped"
 fi
 
 # --- vikix-bt ---------------------------------------------------------------------
@@ -167,7 +167,7 @@ sys.exit(not (n.getDebugName(1) == "Iosevka" and n.getDebugName(2) == "Regular")
   font --force >/dev/null
   check "--force should make wm.ttf again" test "$(stat -c %Y "$t/fonts/wm.ttf")" != 946684800
 else
-  echo "(no Iosevka or fontTools here: the extraction itself is skipped)"
+  echo "SKIP: no Iosevka or fontTools here: the extraction itself is skipped"
 fi
 [ "$fail" = 0 ] && echo "bar: vikix-font gives StumpWM Iosevka, or a stand-in until it is installed"
 exit "$fail"

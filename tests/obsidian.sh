@@ -18,8 +18,8 @@ export VIKIX_SWANK_PORT=9   # never the live desktop's Swank: vikix eval from a 
 export EMACS_SOCKET_NAME=/nonexistent/emacs-server   # never the live desktop's Emacs: emacsclient from a test goes nowhere
 unset VIKIX_AGENT VIKIX_DIR VIKIX_STATE   # the desktop session's: from an agent's shell they'd point a test at the real ~/vikix and state, and hide the keys
 here=$(cd "$(dirname "$0")/.." && pwd)
-command -v pandoc >/dev/null || { echo "(obsidian needs pandoc; skipped here)"; exit 0; }
-python3 -c 'import yaml' 2>/dev/null || { echo "(obsidian needs python3-yaml; skipped here)"; exit 0; }
+command -v pandoc >/dev/null || { echo "SKIP: obsidian needs pandoc"; exit 0; }
+python3 -c 'import yaml' 2>/dev/null || { echo "SKIP: obsidian needs python3-yaml"; exit 0; }
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
 export HOME="$t" XDG_CONFIG_HOME="$t/config" XDG_STATE_HOME="$t/state"

@@ -36,8 +36,8 @@ said=()
 
 # --- Without a screen -----------------------------------------------------------------
 no_screen() {
-  command -v sbcl >/dev/null && [ -f "$ql/setup.lisp" ] || { echo "(the part without a screen needs sbcl and Quicklisp; skipped here)"; return 0; }
-  sbcl --noinform --non-interactive --load "$ql/setup.lisp" --eval '(ql:quickload :stumpwm :silent t)' >/dev/null 2>&1 || { echo "(the part without a screen needs Quicklisp's StumpWM; skipped here)"; return 0; }
+  command -v sbcl >/dev/null && [ -f "$ql/setup.lisp" ] || { echo "SKIP: the part without a screen needs sbcl and Quicklisp"; return 0; }
+  sbcl --noinform --non-interactive --load "$ql/setup.lisp" --eval '(ql:quickload :stumpwm :silent t)' >/dev/null 2>&1 || { echo "SKIP: the part without a screen needs Quicklisp's StumpWM"; return 0; }
   mkdir -p "$t/home" "$t/state" "$t/media"
   printf '%s\n' 'proc /proc proc rw 0 0' '/dev/nvme0n1p2 / ext4 rw 0 0' \
     "/dev/sdb1 $t/media/BACK\\040UP vfat rw 0 0" "/dev/sdc1 $t/media/Kindle vfat rw 0 0" \
@@ -179,9 +179,9 @@ no_screen
 on_screen() {
   local wm=${VIKIX_TEST_STUMPWM:-$HOME/.local/bin/stumpwm} need
   for need in Xvfb xdpyinfo xprop; do
-    command -v "$need" >/dev/null || { echo "(the part on a screen needs $need; skipped here)"; return 0; }
+    command -v "$need" >/dev/null || { echo "SKIP: the part on a screen needs $need"; return 0; }
   done
-  [ -x "$wm" ] || { echo "(the part on a screen needs Vikix's StumpWM; skipped here)"; return 0; }
+  [ -x "$wm" ] || { echo "SKIP: the part on a screen needs Vikix's StumpWM"; return 0; }
   local n port home before=$fail
   n=$(( 3700 + RANDOM % 400 ))
   while [ -e "/tmp/.X$n-lock" ] || [ -e "/tmp/.X11-unix/X$n" ]; do n=$((n + 1)); done

@@ -23,7 +23,7 @@ export VIKIX_SWANK_PORT=9   # never the live desktop's Swank: vikix eval from a 
 export EMACS_SOCKET_NAME=/nonexistent/emacs-server   # never the live desktop's Emacs: emacsclient from a test goes nowhere
 unset VIKIX_AGENT VIKIX_DIR VIKIX_STATE   # the desktop session's: from an agent's shell they'd point a test at the real ~/vikix and state, and hide the keys
 here=$(cd "$(dirname "$0")/.." && pwd)
-command -v uv >/dev/null || { echo "(notes needs uv; skipped here)"; exit 0; }
+command -v uv >/dev/null || { echo "SKIP: notes needs uv"; exit 0; }
 t=$(mktemp -d)
 fail=0
 check() { local what=$1; shift; "$@" >/dev/null 2>&1 || { echo "FAIL: $what"; fail=1; }; }

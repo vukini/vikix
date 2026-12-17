@@ -48,7 +48,7 @@ add() { out+=("$@"); }
 all=0
 naming() {   # naming WORD — the tests naming WORD, one a line
   # changed-map names scripts only to make up a repository.
-  grep -lF -- "$1" tests/*.sh | xargs -r -n1 basename | sed 's/\.sh$//' | grep -vx 'run\|changed\|changed-map'
+  grep -lF -- "$1" tests/*.sh | xargs -r -n1 basename | sed 's/\.sh$//' | grep -vx 'run\|ci\|changed\|changed-map'
 }
 named() {   # named WORD — the tests naming WORD, or all when none does, or too many
   mapfile -t hits < <(naming "$1")
