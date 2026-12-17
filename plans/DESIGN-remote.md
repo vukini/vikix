@@ -3,7 +3,7 @@
 Status: proposed / not implemented. Added 2026-10-21.
 Owner scenario: ASUS ROG Z13 ("zog") controls Lenovo X1 ("x1"), both running Vikix on Void Linux / runit / X11 / StumpWM, first on a LAN and ultimately across different networks. Future targets include Vikix Cloud nodes.
 
-> **2026-12-16** (`plans/DESKTOP-1.0.md`, "Review of 2026-12-16"): keep. Gate C needs R1 to R3, the shell, the desktop and the closed lid; R4, the extended display, is proposed as outside 1.0, and R5 as no more than a machine's line and its two actions. The vendors reach an agent on another machine, not its desktop.
+> **2026-12-16** (`plans/DESKTOP-1.0.md`, "Review of 2026-12-16"): keep. *Linked machines* needs R1 to R3, the shell, the desktop and the closed lid; R4, the extended display, is proposed as outside 1.0, and R5 as no more than a machine's line and its two actions. The vendors reach an agent on another machine, not its desktop.
 
 ## Goal
 

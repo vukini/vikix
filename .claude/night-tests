@@ -21,7 +21,7 @@
 # line a run in night.log. The verdict is `ok` only when the runner ended
 # well AND said "all passed": a runner missing is `failed`, a run stopped
 # from outside `stopped`, one that ended well without the line `unsure`, and
-# none of those is green (Desktop 1.0, gate A: no missing runner or skipped
+# none of those is green (Desktop 1.0, Trusted desktop: no missing runner or skipped
 # check counts as a pass); a machine not free is `not-run`, with why. The
 # bar says `night tests failed` (bin/vikix-updates reads the file as its
 # fifth word) until a later night passes, a notification says a night that

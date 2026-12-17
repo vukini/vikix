@@ -37,7 +37,7 @@ The checking is used; the managing hardly is.
 
 | Plan | Verdict |
 |---|---|
-| Gates A and D; `DESIGN-ci.md`, `DESIGN-dependable.md`, `DESIGN-security.md` | Keep, first |
+| *Trusted desktop* and *Install and hardware*; `DESIGN-ci.md`, `DESIGN-dependable.md`, `DESIGN-security.md` | Keep, first |
 | TODO 115, the task board | Shrink: phase 6's recovery, and the history it has |
 | TODO 119, orchestration | Shrink to two rules: a skipped or empty test is never a pass; an approval belongs to one exact commit |
 | `DESIGN-accelerators.md` | Keep the release queue (2) and a small morning brief (3, TODO 100); drop what is left of 1, 4 and 7; 5, 6, 8 and 9 are the desktop's, after 1.0 |
@@ -53,13 +53,15 @@ The checking is used; the managing hardly is.
 | TODO 21, mail, documents, investing | Look again before building: the vendors' connectors reach mail; Vid's rule of a local model for business mail decides |
 | The rules, `why`, `what`, restore, the door | Keep, after 1.0: this is what no vendor makes |
 
-**Next, in order:** gate B as the four items noted under it; Claude Code's state read from `claude agents --json` (TODO 97); the week with Remote Control; then gate A, where most of what is left wants the real machines.
+**Next, in order:** *Checked Office* as the four items noted under it; Claude Code's state read from `claude agents --json` (TODO 97); the week with Remote Control; then *Trusted desktop*, where most of what is left wants the real machines.
 
 **Not looked at:** the music, Cuis, site, docs, publishing and tutorial plans, which 1.0 puts off already.
 
-## Critical path (ordered; each gate has evidence)
+## Critical path (ordered; each part has evidence)
 
-### A. Trust the desktop — P0
+Four parts, called by name: ***Trusted desktop*** (updates, rollback, tests, containment), ***Checked Office*** (the agents' work checked and released), ***Linked machines*** (the X1 and the Z13 as one), ***Install and hardware*** (clean installs, the real parts, thirty days of use). Until 2026-12-17 they were gates A, B, C and D, in that order; older commits and notes say it so.
+
+### Trusted desktop — P0
 
 Dependencies: none. This gate comes before increasing unattended agent autonomy.
 
@@ -82,9 +84,9 @@ Dependencies: none. This gate comes before increasing unattended agent autonomy.
 
 **Pass evidence:** commit/tag and CI run; logged rollback rehearsal and recovery steps; security/containment tests; post-update doctor report; successful regular desktop use.
 
-### B. Autonomous, accountable Office — P1
+### Checked Office — P1
 
-**Dependency:** A's release gates and isolation/security foundations.
+**Dependency:** *Trusted desktop*'s release gates and isolation/security foundations.
 
 *2026-12-16 (the review above):* proposed as this gate's whole scope, four items; the boxes below stay as they were until Vid cuts them:
 1. *Strict checks:* no runner, an empty selection, a skipped required test or a stale result is never a pass (TODO 119, phase 1's first milestone).
@@ -103,9 +105,9 @@ Left out by it: agents proposing tasks, graph revisions and downstream invalidat
 
 **Pass evidence:** repeatable end-to-end scenario from goal -> dependency plan -> implementation -> verified result -> permitted release; deterministic failure/recovery demo; one-screen audit of task/worker/test/release state.
 
-### C. One desktop across personal machines — P1
+### Linked machines — P1
 
-**Dependency:** A's secure access and recovery baseline. This is local/personal-device work, **not Vikix Cloud**.
+**Dependency:** *Trusted desktop*'s secure access and recovery baseline. This is local/personal-device work, **not Vikix Cloud**.
 
 - [ ] Implement `plans/DESIGN-remote.md` R0–R5 incrementally: secure SSH and encrypted private-network access; control X1's existing StumpWM session from Zog on LAN and from another network; lid-closed/headless behavior. Extended display is explicitly **experimental** and must not be represented as the same as desktop mirroring. *2026-12-16:* R1 to R3 are the gate's; R4, the extended display, proposed as outside 1.0.
 - [ ] Add configuration portability: TODO 19 export/import and/or TODO 102 declarative `desktop.toml` + `vikix apply`, with dry-run, safe ownership semantics and secret exclusion. *2026-12-16:* one item, TODO 102, with 19's export as its form.
@@ -114,9 +116,9 @@ Left out by it: agents proposing tasks, graph revisions and downstream invalidat
 
 **Pass evidence:** X1 controlled from Zog on same LAN and remote network, authenticated/authorized; configuration reproduced on a fresh machine; data sync conflict/recovery scenario documented.
 
-### D. Hardware, installer and longevity — P1
+### Install and hardware — P1
 
-Can proceed alongside B/C after A's baseline is in place.
+Can proceed alongside *Checked Office* and *Linked machines* after *Trusted desktop*'s baseline is in place.
 
 - [ ] Clean-install and upgrade tests on both X1 and Zog via the documented path; publish and verify a versioned install image (TODO 20).
 - [ ] Finish Z13 real-world checks: rotation, sound ceiling, Bluetooth, camera, SD, suspend/resume and power profile (TODO 59/63; USB4 passed 2026-10-25 with a Corsair EX400U SSD, once udev's Thunderbolt rule authorized it). Record explicit pass/fail instead of assuming support.
@@ -128,7 +130,7 @@ Can proceed alongside B/C after A's baseline is in place.
 
 ## Desktop 1.0 release decision
 
-Ship only when A–D acceptance evidence exists. A skipped/untested item is **not** a pass. Document any limited hardware exception explicitly; security, rollback, isolation and core install correctness are non-waivable. “Ready for my daily use” is separate from “ready for public users”; distribution/public-support obligations are not part of this milestone.
+Ship only when all four parts have their acceptance evidence. A skipped/untested item is **not** a pass. Document any limited hardware exception explicitly; security, rollback, isolation and core install correctness are non-waivable. “Ready for my daily use” is separate from “ready for public users”; distribution/public-support obligations are not part of this milestone.
 
 ## Later — do not block Desktop 1.0
 

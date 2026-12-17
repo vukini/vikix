@@ -4,7 +4,7 @@ A shorter loop from an idea to a shipped release, run hands-off, so Vid steps in
 
 Drafted 2026-10-18 from Groki's handover (its "Productivity accelerators"), after the 0.72.97 release night; not yet checked on the machine. For Vid alone: no outside users yet. Build 1 to 3 first, together: they take away the release night's failure (releases stalled, agents silent, nobody trying again). They build on `DESIGN-ci.md` items 3 and 4 and on `DESIGN-dependable.md` item 11. The notes marked *2026-10-18* are what Vikix already has, from the code. Kept honest like the other designs: what ships is deleted here, what changes is dated.
 
-> **2026-12-16** (`plans/DESKTOP-1.0.md`, "Review of 2026-12-16"). Keep 2 (the release queue: gate B) and 3 (the morning brief, small: TODO 100). Drop what is left of 1, 4 and 7: a desk is made from the menu (38 times since 2026-10-18) while its key was never pressed; the attention menu is 4's popup; 7's board is `DESIGN-dependable.md` 11. The rest (5, 6, 8, 9) is the desktop's, after 1.0.
+> **2026-12-16** (`plans/DESKTOP-1.0.md`, "Review of 2026-12-16"). Keep 2 (the release queue: *Checked Office*) and 3 (the morning brief, small: TODO 100). Drop what is left of 1, 4 and 7: a desk is made from the menu (38 times since 2026-10-18) while its key was never pressed; the attention menu is 4's popup; 7's board is `DESIGN-dependable.md` 11. The rest (5, 6, 8, 9) is the desktop's, after 1.0.
 
 ---
 
