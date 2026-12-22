@@ -214,6 +214,8 @@ have lazygit && alias lg='lazygit'       # git in a terminal UI
 # a: Claude Code, here in this folder, after a snapshot of your files
 # (vikix changes shows what it changed, vikix undo takes it back)
 alias a='vikix agent'
+# aa: what Super+a asks, here or at a new desk, and the agent in this terminal
+alias aa='vikix agents start'
 
 # --- languages -------------------------------------------------------------
 have rlwrap && have sbcl && alias sbcl='rlwrap sbcl'   # history and arrow keys at the REPL

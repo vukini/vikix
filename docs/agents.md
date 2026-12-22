@@ -12,7 +12,7 @@ Three habits carry the whole page:
 
 ## One agent
 
-`Super+a` asks *Agent here* or *Agent at a new desk*, then which agent; the first, with yours (Claude Code, unless you chose another: `vikix agent --default codex`), opens a terminal with it in your home folder (`vikix agents here`; a Codex there gets the house mode, as at a desk: [Modes](#modes-how-free-a-codex-worker-is)). Before the agent starts, Vikix takes a snapshot of your files, so afterwards:
+`Super+a` asks *Agent here* or *Agent at a new desk*, then which agent; the first, with yours (Claude Code, unless you chose another: `vikix agent --default codex`), opens a terminal with it in your home folder (`vikix agents here`; a Codex there gets the house mode, as at a desk: [Modes](#modes-how-free-a-codex-worker-is)). In a terminal, `aa` (`vikix agents start`) asks the same two and starts the agent there, in the folder you are in or at the new desk. Before the agent starts, Vikix takes a snapshot of your files, so afterwards:
 
 ```sh
 vikix changes      # what the agent changed in your config, notes, dotfiles

@@ -1285,6 +1285,7 @@ These come from `~/.config/vikix/vikix.bash`. Type `alias` to see them all.
 | `activate` | the Python virtual environment in `.venv` |
 | `jlab` / `docs` / `dev` | JupyterLab in `~/dev` / the offline docs page / go to `~/dev` |
 | `a` | Claude Code, after a snapshot of your files |
+| `aa` | what Super+a asks (an agent here, or at a new desk), with the agent in this terminal |
 | `Ctrl+R` | atuin: search all your history, from every terminal |
 | `Ctrl+T` / `Alt+C` | fzf: pick a file / a folder |
 | `Alt+s` | the last command again without its command and options, cursor at the start: after `ls -la ~/Pictures/cat.png`, press `Alt+s` and type `xo` to open it |

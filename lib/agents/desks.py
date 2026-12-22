@@ -158,7 +158,11 @@ def desk(argv):
         if task is None:
             return 0
         task = task.strip()
-    if task and asked and not use and not local:
+    # Asked from a shell's prompt (vikix agents start): the agent is wanted in
+    # this terminal, so nothing typed is a session at the new desk, not a
+    # desk with nobody at it.
+    session = asked and here and not task
+    if (task or session) and asked and not use and not local:
         chosen = ask_agent()
         if chosen is None:
             return 0
@@ -188,6 +192,8 @@ def desk(argv):
     if top and topic:
         # --no-tests without a task is the desk's setting alone; with a task the worker sets it.
         desk_record(folder, by=by_me()[0], change=(lambda rec: tests_set(rec, False)) if notests and not task else None)
+    if session:
+        return worker_at(folder, "", use, local, True, False, f"a desk, and an agent at it: {said}", topic or project.name)
     if not task:
         at = agents_at(folder)
         print(f"a desk: {said}" + (f"; {', '.join(who(a) for a in at)} is at it" if at else
@@ -397,14 +403,17 @@ def desk_prompt(task, rec=None):
 def here(argv):
     """An agent in a terminal in the home folder, on this workspace, with no
     desk: what Super+a always did, now its first choice. Which agent is
-    asked as a desk asks it, unless --use or --local says."""
-    use, local = None, False
+    asked as a desk asks it, unless --use or --local says. --here: in this
+    terminal and the folder it is in, for a shell's prompt."""
+    use, local, same = None, False, False
     while argv:
         a = argv.pop(0)
         if a == "--use":
             use = argv.pop(0) if argv else die("--use which agent? (vikix agent --list)")
         elif a == "--local":
             local = True
+        elif a == "--here":
+            same = True
         else:
             die(f"vikix agents here: {a}? (vikix agents help)")
     if not use and not local:
@@ -412,8 +421,28 @@ def here(argv):
         if chosen is None:
             return 0
         use, local = chosen
+    if same:
+        open_here(os.getcwd(), agent_start(use, local=local))
     open_terminal(os.path.expanduser("~"), agent_start(use, local=local))
     return 0
+
+
+def start(argv):
+    """What Super+a asks, from a shell's prompt: an agent here or at a new
+    desk, then each choice's own questions, and the agent in this
+    terminal. The rows say what *vikix-agent-choice-menu* says
+    (commands.lisp), less the terminal, which is this one."""
+    if argv:
+        die(f"vikix agents start: {argv[0]}? It takes no words, and asks (vikix agents help start)")
+    picked = rofi("AI agent", "Where the agent works: it starts in this terminal either way.",
+                  ["Agent here: pick which, then it starts in this folder",
+                   "Agent at a new desk: pick a project, a topic and the task; a worktree of its own, "
+                   "and the agent at it"],
+                  'no desktop to ask on: vikix agent starts yours in this folder, and '
+                  'vikix agents desk PROJECT TOPIC --task "..." --here one at a desk')
+    if picked is None or not picked.isdigit():
+        return 0
+    return here(["--here"]) if picked == "0" else desk(["--here"])
 
 
 def agent_start(use=None, extra=(), local=False, mode=None, task=""):

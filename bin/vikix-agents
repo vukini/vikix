@@ -58,11 +58,20 @@
                        the commands in short, or one of them in full.
                        -h (and man vikix-agents) is all of it
 
-  vikix agents here [--use NAME] [--local]
+  vikix agents here [--use NAME] [--local] [--here]
                        an agent in your home folder, with no desk.
                        In a terminal on this workspace (Super+a, Agent
                        here): it asks which agent, as desk does, when --use
-                       and --local don't say
+                       and --local don't say. --here: in this terminal
+                       and the folder it is in
+  vikix agents start   what Super+a asks, from a shell's prompt (alias: aa):
+                       an agent here, or at a new desk; then that choice's
+                       own questions (which agent; for a desk the project,
+                       a topic, the task), and the agent starts in this
+                       terminal, under vikix agent as every agent Vikix
+                       starts: the snapshot, the house rules' hooks, no
+                       keys. A desk with no task typed gets a session all
+                       the same
   vikix agents desk [PROJECT [TOPIC]] [--task "..."] [--acceptance "..."] [--use NAME] [--local] [--here] [--push] [--no-tests] [--mode MODE]
                        make a desk: a worktree of the project, a branch, a record.
                        In PROJECT (one of vikix project's, by any part of
@@ -864,7 +873,7 @@ del _part, _path, _f, _header
 # one, or help can't place it (tests/house.sh checks).
 SECTIONS = (
     ("seeing", "Seeing them", ("", "office", "clash", "crossings", "tidy", "help")),
-    ("each", "A desk each: the place", ("desk", "close", "here")),
+    ("each", "A desk each: the place", ("desk", "close", "here", "start")),
     ("workers", "Workers: an agent at a desk, on a task", ("worker", "resume", "handover", "tell", "pause", "go", "park",
                                                           "turns", "test", "review", "dismiss", "reconnect")),
     ("plans", "Plans: tasks in order, at desks, run for you", ("plan new", "plan templates", "plan run", "plan status",
@@ -1012,6 +1021,8 @@ def main(argv):
             die(str(e))
     if argv and argv[0] == "here":
         return here(argv[1:])
+    if argv and argv[0] == "start":
+        return start(argv[1:])
     if argv and argv[0] == "desk":
         return desk(argv[1:])
     if argv and argv[0] == "worker":

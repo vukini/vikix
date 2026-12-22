@@ -224,6 +224,7 @@ check "--here starts the worker in this terminal, in the worktree: $(tail -1 <<<
 cat > "$t/bin/rofi" <<R
 #!/bin/sh
 case " \$* " in
+  *" -p AI agent -mesg "*) cat >/dev/null; cat "$t/where-pick" ;;
   *" -p Agent -mesg "*) grep -n "^\$(cat "$t/agent-pick")" | head -1 | cut -d: -f1 | awk '{ print \$1 - 1 }' ;;
   *" -p Push -mesg "*) cat >/dev/null; cat "$t/push-pick" ;;
   *" -format i "*) grep -n '^books ' | head -1 | cut -d: -f1 | awk '{ print \$1 - 1 }' ;;
@@ -296,6 +297,28 @@ wait_args
 check "without --use it asks which agent, as a desk does: '$(cat "$t/desk.args")' $out" test "$(cat "$t/desk.args")" = "--use codex"
 out=$(DISPLAY='' here)
 check "with no desktop to ask on it says how to name one: $out" grep -q 'say which agent: vikix agents here --use NAME' <<<"$out"
+# From a shell's prompt (vikix agents start, the alias aa): Super+a's question, then the agent
+# in this terminal: here in the folder it was typed in, or at the new desk, a task typed or not.
+start() { HOME=$home VIKIX_SWANK_PORT=$port VIKIX_AGENT_CMD="${AGENT_CMD:-$t/bin/claude}" python3 "$here/bin/vikix-agents" start "$@" 2>&1 || true; }
+mkdir -p "$t/typed-in"; : > "$t/agent-pick"; echo 0 > "$t/where-pick"
+out=$(cd "$t/typed-in" && PATH="$t/bin:$PATH" AGENT_CMD="$t/bin/where" start)
+check "vikix agents start, here: the agent in this terminal, in the folder it was typed in: $out" test "$out" = "$t/typed-in"
+echo 1 > "$t/where-pick"; : > "$t/task-typed"; echo "from-prompt" > "$t/topic-typed"
+out=$(cd "$t/typed-in" && PATH="$t/bin:$PATH" AGENT_CMD="$t/bin/where" start)
+check "at a new desk, no task typed: a session there all the same, in this terminal: $out" \
+  bash -c 'grep -q "^a desk, and an agent at it: in ~/src/books-from-prompt, a new worktree on the branch from-prompt, no task" <<<"$1" && [ "$(tail -1 <<<"$1")" = "$2" ]' _ "$out" "$home/src/books-from-prompt"
+echo "Fix it from the prompt" > "$t/task-typed"; echo "from-prompt-two" > "$t/topic-typed"
+# In this terminal the stand-in must end by itself: argsaver goes on as an agent that stays.
+printf '#!/bin/sh\necho "$*" > "%s"\n' "$t/desk.args" > "$t/bin/argsonce"; chmod +x "$t/bin/argsonce"
+out=$(cd "$t/typed-in" && PATH="$t/bin:$PATH" AGENT_CMD="$t/bin/argsonce" start)
+check "a task typed: a worker at the desk, in this terminal, the task its first prompt: $out" \
+  bash -c 'grep -q "^a desk, and a worker at it: in ~/src/books-from-prompt-two, .*the task its first prompt$" <<<"$1" && [ "$(head -1 "$2")" = "Fix it from the prompt" ]' _ "$out" "$t/desk.args"
+: > "$t/where-pick"; : > "$t/task-typed"
+out=$(cd "$t/typed-in" && PATH="$t/bin:$PATH" AGENT_CMD="$t/bin/where" start)
+check "the question closed starts nothing: '$out'" test -z "$out"
+out=$(DISPLAY='' start)
+check "with no desktop to ask on it says what to type instead: $out" grep -q 'no desktop to ask on: vikix agent starts yours in this folder' <<<"$out"
+check "the shell's aa is it" grep -qx "alias aa='vikix agents start'" "$here/config/bash/vikix.bash"
 check "Super+a offers it first" yes '(equal (second (first *vikix-agent-choice-menu*)) (quote (run-shell-command "vikix-agents here")))'
 check "Super+m has it, under AI" yes '(find (quote (run-shell-command "vikix-agents desk")) *vikix-menu* :key (function second) :test (function equal))'
 # --task: the task is the agent's first prompt, in the shape its provider takes; aider gets none.
