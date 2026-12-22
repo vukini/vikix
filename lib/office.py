@@ -919,6 +919,12 @@ def snapshot(api, include_queue=True):
         # still is (desk_of). The view says so instead of an empty Git state.
         row['kind'] = 'folder' if path in folders and not api.desk_of(path) else 'desk'
         row['exists'] = os.path.isdir(path)
+        # A desk that is no repository (a project that is a folder of notes):
+        # no worktree to remove, no branch to delete, so nothing to close. The
+        # view offers Done there where a worktree's desk has Close desk
+        # (2026-12-22: the monthly review's desk had a Close that could only
+        # answer 'no desk called').
+        row['no_repository'] = row['kind'] == 'desk' and row['exists'] and not api.common_of(path)
         row['agents'] = [a for a in agents if agent_folder(a) == path]
         row['live_known'] = live_known
         gone = bool(d.get('id')) and live_known and missing_folder(path) and not row['agents']
@@ -1391,6 +1397,9 @@ def close_desk(api, args):
     throws the files and an unmerged branch away). DESK is the desk's
     folder, the snapshot's id."""
     rest = list(args)
+    if rest and os.path.isdir(rest[0]) and not api.common_of(rest[0]) and api.project_folder_p(rest[0]):
+        raise ValueError(f"{NO_RELEASE_REPOSITORY}: nothing to close, the folder stays as it is "
+                         "(a task waiting there: the Office's Done, or vikix agents task done ID)")
     if not rest or not os.path.isdir(rest[0]) or not api.desk_of(rest[0]):
         raise ValueError('Needs a desk folder (a worktree of a project)')
     folder = rest.pop(0)

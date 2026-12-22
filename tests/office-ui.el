@@ -1529,6 +1529,41 @@ again: the map is bound at every load, and the desk pane's copy made again."
              (should (eq (lookup-key (current-local-map) (kbd "RET")) 'push-button))))
        (kill-buffer vikix-office--detail)))))
 
+(ert-deftest office-no-repository-desk-offers-done-not-close ()
+  "A desk that is no git repository has nothing to close: Done stands in
+Close desk's place while its accepted task waits (C too), asking nothing;
+with no task waiting neither is offered, and C says why."
+  (office-test-buffer
+   (setq vikix-office--detail (generate-new-buffer " *Office done desk*"))
+   (unwind-protect
+       (let (args asked)
+         (vikix-office--render)   ; selects the first desk
+         (setcdr (assq 'now (vikix-office--row)) '((dirty . nil) (branch . "") (commit . "")))
+         (setf (alist-get 'no_repository (vikix-office--row)) t)
+         (setf (alist-get 'task_record (vikix-office--row)) '((id . "t-1") (status . ((value . "ready for release")))))
+         (vikix-office--render)
+         (with-current-buffer vikix-office--detail
+           (should (string-match-p "Done" (buffer-string)))
+           (should-not (string-match-p "Close desk…" (buffer-string))))
+         (cl-letf (((symbol-function 'yes-or-no-p) (lambda (q) (push q asked) t))
+                   ((symbol-function 'vikix-office--act) (lambda (a &rest _) (setq args a))))
+           (vikix-office-done-desk)
+           (should (equal args '("office" "--done" "/tmp/a desk with spaces")))
+           (setq args nil)
+           (vikix-office-close-desk)
+           (should (equal args '("office" "--done" "/tmp/a desk with spaces")))
+           (should-not asked)
+           ;; No task waiting: nothing to do, said so, nothing run.
+           (setq args nil)
+           (setf (alist-get 'task_record (vikix-office--row)) '((id . "t-1") (status . ((value . "completed")))))
+           (vikix-office--render)
+           (with-current-buffer vikix-office--detail
+             (should-not (string-match-p "Close desk…" (buffer-string))))
+           (should-error (vikix-office-close-desk) :type 'user-error)
+           (should-error (vikix-office-done-desk) :type 'user-error)
+           (should-not args)))
+     (kill-buffer vikix-office--detail))))
+
 (ert-deftest office-close-desk-confirms-and-force-is-a-second-yes ()
   "Close desk: offered for a standing desk with nobody at it; one yes closes
 a clean desk, files uncommitted want a yes of their own and go as --force;

@@ -162,6 +162,12 @@ of its sections; the archive's its records."
 (defun vikix-office--folder-p (row)
   "ROW is a plain folder agents run in (an agent started in ~), not a desk."
   (equal (alist-get 'kind row) "folder"))
+(defun vikix-office--no-repository-p (row)
+  "ROW is a desk that is no git repository (a project that is a folder of notes)."
+  (eq (alist-get 'no_repository row) t))
+(defun vikix-office--done-waits-p (row)
+  "ROW's task is accepted and waits for a release that can't come: Done ends it."
+  (equal (alist-get 'value (alist-get 'status (alist-get 'task_record row))) "ready for release"))
 (defun vikix-office--desk (id)
   "The desk row ID among the snapshot's desks and archive, or nil."
   (cl-find id (append (alist-get 'desks vikix-office--data) (alist-get 'archive vikix-office--data))
@@ -1328,7 +1334,13 @@ named): its title, the acts the queue takes on it, and its record."
                     (vikix-office--button "New worker…" (lambda () (with-current-buffer owner (vikix-office-worker))))
                     (unless (equal (alist-get 'status r) "parked")
                       (vikix-office--button "Park" (lambda () (with-current-buffer owner (vikix-office-park)))))
-                    (vikix-office--button "Close desk…" (lambda () (with-current-buffer owner (vikix-office-close-desk)))))
+                    ;; A desk that is no repository has nothing to close (no
+                    ;; worktree, no branch): Done stands there instead, while
+                    ;; its accepted task waits for your word.
+                    (if (vikix-office--no-repository-p r)
+                        (when (vikix-office--done-waits-p r)
+                          (vikix-office--button "Done" (lambda () (with-current-buffer owner (vikix-office-done-desk)))))
+                      (vikix-office--button "Close desk…" (lambda () (with-current-buffer owner (vikix-office-close-desk))))))
                   (when (cl-some (lambda (a) (alist-get 'process_start a)) agents)
                     (vikix-office--button "Close agent…" (lambda () (with-current-buffer owner (vikix-office-close-agent)))))
                   (when (vikix-office--worker-p r)
@@ -1882,22 +1894,43 @@ its findings go into the handoff and the agent's inbox."
 (defun vikix-office-close-desk ()
   "Close the selected desk: its worktree removed, its branch deleted when its work is in.
 Offered for a desk with nobody at it; files uncommitted there are thrown
-away only on a second, separate yes."
+away only on a second, separate yes. A desk that is no git repository has
+nothing to close: there this is Done, when its accepted task waits."
   (interactive)
   (with-current-buffer (vikix-office--owner-buffer)
     (let* ((r (vikix-office--worker-row)) (folder (alist-get 'worktree (alist-get 'desk r)))
            (dirty (alist-get 'dirty (alist-get 'now r))) force)
       (when (alist-get 'agents r) (user-error "An agent is at this desk: Close agent first, or let it finish"))
+      (cond
+       ((and (vikix-office--no-repository-p r) (vikix-office--done-waits-p r))
+        (vikix-office-done-desk))
+       ((vikix-office--no-repository-p r)
+        (user-error "No git repository at this desk: nothing to close, and no task waits here"))
+       (t
+        (when (process-live-p vikix-office--action) (user-error "An Office action is still running"))
+        (when (and (numberp dirty) (> dirty 0))
+          (unless (yes-or-no-p (format "%d file%s uncommitted in %s. Throw them away and close the desk? "
+                                       dirty (if (= dirty 1) "" "s") folder))
+            (user-error "Not closed: commit there first, or say yes to throw the files away"))
+          (setq force t))
+        (unless (yes-or-no-p (format "Close the desk %s? Its worktree is removed; its branch is deleted when its work is in%s. "
+                                     folder (if force ", and thrown away otherwise" " and kept otherwise")))
+          (user-error "Not closed"))
+        (vikix-office--act (append (list "office" "--close-desk" folder) (and force '("--force"))) #'vikix-office-refresh))))))
+
+(defun vikix-office-done-desk ()
+  "Mark the selected desk's accepted task done, with no release.
+For a desk that is no git repository, where Close desk has nothing to
+close: its work (notes, a review) is in place already."
+  (interactive)
+  (with-current-buffer (vikix-office--owner-buffer)
+    (let ((r (vikix-office--worker-row)))
+      (when (alist-get 'agents r) (user-error "An agent is at this desk: let it finish first"))
+      (unless (vikix-office--no-repository-p r)
+        (user-error "This desk is a worktree: Release its task, or Close desk (C)"))
+      (unless (vikix-office--done-waits-p r) (user-error "No accepted task waits at this desk"))
       (when (process-live-p vikix-office--action) (user-error "An Office action is still running"))
-      (when (and (numberp dirty) (> dirty 0))
-        (unless (yes-or-no-p (format "%d file%s uncommitted in %s. Throw them away and close the desk? "
-                                     dirty (if (= dirty 1) "" "s") folder))
-          (user-error "Not closed: commit there first, or say yes to throw the files away"))
-        (setq force t))
-      (unless (yes-or-no-p (format "Close the desk %s? Its worktree is removed; its branch is deleted when its work is in%s. "
-                                   folder (if force ", and thrown away otherwise" " and kept otherwise")))
-        (user-error "Not closed"))
-      (vikix-office--act (append (list "office" "--close-desk" folder) (and force '("--force"))) #'vikix-office-refresh))))
+      (vikix-office--act (list "office" "--done" (alist-get 'id r)) #'vikix-office-refresh))))
 
 (defun vikix-office-continue ()
   (interactive)

@@ -1019,6 +1019,12 @@ the record is kept as closed. A desk with files uncommitted asks a yes of
 its own first, to throw them away (`--force`, which takes an unmerged
 branch with them); no to that closes nothing. A desk with an agent at it
 is not offered: Close agent first, or let it finish.
+A desk that is no git repository (a project that is a folder of notes,
+such as a monthly review's) has nothing to close: no worktree, no branch,
+and the folder stays. **Done** stands in Close desk's place there (`C`
+too) while its accepted task waits, and completes the task with no
+release; with no task waiting, neither is offered. `vikix agents close`
+says the same of such a folder.
 
 **Continue** offers a named provider and either its recorded saved
 conversation or an explicit **Start fresh** choice. At a desk whose task

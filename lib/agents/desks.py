@@ -629,6 +629,12 @@ def close(argv):
             hits = [d for d in every if d["branch"] == words[0] or os.path.basename(d["folder"]) == words[0]
                     or os.path.basename(d["folder"]).endswith("-" + words[0])]
     if not hits:
+        plain = plain_project(words)
+        if plain:
+            # A project that is a folder of notes is a desk with nothing to
+            # close: no worktree, no branch (2026-12-22: 'no desk called').
+            die(f"{short(plain)} is no git repository: nothing to close, the folder stays as it is "
+                "(a task waiting there: the Office's Done, or vikix agents task done ID)")
         die(f"no desk called {' '.join(words)}; the desks: " + ", ".join(short(d["folder"]) for d in every))
     if len(hits) > 1:
         die(f"{' '.join(words)} is several desks, say which: " + ", ".join(short(d["folder"]) for d in hits))
@@ -693,6 +699,21 @@ def pick_desk(prompt, message):
     if picked is None or not picked.isdigit():
         return None
     return every[int(picked)]["folder"]
+
+
+def plain_project(words):
+    """The folder of the project WORDS name (its folder, or its folder's
+    name) when it is no repository: a desk of its own, with no worktree."""
+    if len(words) != 1:
+        return ""
+    word = os.path.realpath(os.path.expanduser(words[0]))
+    if os.path.isdir(word) and not common_of(word) and project_folder_p(word):
+        return word
+    try:
+        named = [os.path.realpath(str(p.path)) for p in projects().discover() if os.path.basename(str(p.path)) == words[0]]
+    except (OSError, SystemExit):
+        return ""
+    return next((f for f in named if os.path.isdir(f) and not common_of(f)), "")
 
 
 def desk_for(words, me=None):
