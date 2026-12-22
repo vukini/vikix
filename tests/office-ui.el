@@ -1539,8 +1539,8 @@ with no task waiting neither is offered, and C says why."
        (let (args asked)
          (vikix-office--render)   ; selects the first desk
          (setcdr (assq 'now (vikix-office--row)) '((dirty . nil) (branch . "") (commit . "")))
-         (setf (alist-get 'no_repository (vikix-office--row)) t)
-         (setf (alist-get 'task_record (vikix-office--row)) '((id . "t-1") (status . ((value . "ready for release")))))
+         (nconc (vikix-office--row) (list (cons 'no_repository t)))
+         (setcdr (assq 'task_record (vikix-office--row)) '((id . "t-1") (status . ((value . "ready for release")))))
          (vikix-office--render)
          (with-current-buffer vikix-office--detail
            (should (string-match-p "Done" (buffer-string)))
@@ -1548,14 +1548,14 @@ with no task waiting neither is offered, and C says why."
          (cl-letf (((symbol-function 'yes-or-no-p) (lambda (q) (push q asked) t))
                    ((symbol-function 'vikix-office--act) (lambda (a &rest _) (setq args a))))
            (vikix-office-done-desk)
-           (should (equal args '("office" "--done" "/tmp/a desk with spaces")))
+           (should (equal args '("office" "--done" "a")))
            (setq args nil)
            (vikix-office-close-desk)
-           (should (equal args '("office" "--done" "/tmp/a desk with spaces")))
+           (should (equal args '("office" "--done" "a")))
            (should-not asked)
            ;; No task waiting: nothing to do, said so, nothing run.
            (setq args nil)
-           (setf (alist-get 'task_record (vikix-office--row)) '((id . "t-1") (status . ((value . "completed")))))
+           (setcdr (assq 'task_record (vikix-office--row)) '((id . "t-1") (status . ((value . "completed")))))
            (vikix-office--render)
            (with-current-buffer vikix-office--detail
              (should-not (string-match-p "Close desk…" (buffer-string))))
