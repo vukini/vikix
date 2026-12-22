@@ -299,7 +299,7 @@ out=$(DISPLAY='' here)
 check "with no desktop to ask on it says how to name one: $out" grep -q 'say which agent: vikix agents here --use NAME' <<<"$out"
 # From a shell's prompt (vikix agents start, the alias aa): Super+a's question, then the agent
 # in this terminal: here in the folder it was typed in, or at the new desk, a task typed or not.
-start() { HOME=$home VIKIX_SWANK_PORT=$port VIKIX_AGENT_CMD="${AGENT_CMD:-$t/bin/claude}" python3 "$here/bin/vikix-agents" start "$@" 2>&1 || true; }
+start() { HOME=$home VIKIX_SWANK_PORT=$port VIKIX_AGENT_CMD="${AGENT_CMD:-$t/bin/claude}" python3 "$here/bin/vikix-agents" start 2>&1 || true; }
 mkdir -p "$t/typed-in"; : > "$t/agent-pick"; echo 0 > "$t/where-pick"
 out=$(cd "$t/typed-in" && PATH="$t/bin:$PATH" AGENT_CMD="$t/bin/where" start)
 check "vikix agents start, here: the agent in this terminal, in the folder it was typed in: $out" test "$out" = "$t/typed-in"
