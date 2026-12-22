@@ -1397,7 +1397,7 @@ def close_desk(api, args):
     throws the files and an unmerged branch away). DESK is the desk's
     folder, the snapshot's id."""
     rest = list(args)
-    if rest and os.path.isdir(rest[0]) and not api.common_of(rest[0]) and api.project_folder_p(rest[0]):
+    if rest and os.path.isdir(rest[0]) and not api.desk_of(rest[0]) and not api.common_of(rest[0]) and api.project_folder_p(rest[0]):
         raise ValueError(f"{NO_RELEASE_REPOSITORY}: nothing to close, the folder stays as it is "
                          "(a task waiting there: the Office's Done, or vikix agents task done ID)")
     if not rest or not os.path.isdir(rest[0]) or not api.desk_of(rest[0]):

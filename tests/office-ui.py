@@ -921,7 +921,8 @@ class Office(unittest.TestCase):
                     office.main(A, bad)
             self.assertEqual(len(calls), 2)
             # A project that is a folder of notes: no worktree, nothing to close, said so.
-            with patch.object(A, 'common_of', lambda f: ''), patch.object(A, 'project_folder_p', lambda f: f == self.folder):
+            with patch.object(A, 'desk_of', lambda f: None), patch.object(A, 'common_of', lambda f: ''), \
+                    patch.object(A, 'project_folder_p', lambda f: f == self.folder):
                 with self.assertRaisesRegex(ValueError, 'no git repository at this desk: nothing to close'):
                     office.main(A, ['--close-desk', self.folder])
             self.assertEqual(len(calls), 2)
