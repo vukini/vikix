@@ -12,7 +12,7 @@ Tri kutimoj portas la tutan paĝon:
 
 ## Unu agento
 
-`Super+a` petas *Agento ĉi tie* aŭ *Agento ĉe nova laborposteno*, poste kiu agento; la unua, kun via (Claude Code, krom se vi elektis alian: `vikix agent --default codex`), malfermas terminalon kun ĝi en via hema dosierujo (`vikix agents here`; Codex tie ricevas la "doman" reĝimon, kiel ĉe laborposteno: [Reĝimoj](#reĝimoj-kiel-multe-codex-laboristo-estas-libera)). En terminalo, `aa` (`vikix agents start`) petas la samajn du kaj lanĉas la agenton tie, en la dosierujo kie vi estas aŭ ĉe la nova laborposteno. Antaŭ ol la agento lanĉiĝas, Vikix faras kopion de viaj dosieroj, do poste:
+`Super+a` petas *Agento ĉi tie* aŭ *Agento ĉe nova laborposteno*, poste kiu agento; la unua, kun via (Claude Code, krom se vi elektis alian: `vikix agent --default codex`), malfermas terminalon kun ĝi en via hema dosierujo (`vikix agents here`; Codex tie ricevas la "doman" reĝimon, kiel ĉe laborposteno: [Reĝimoj](#reĝimoj-kiel-multe-codex-laboristo-estas-libera)). En terminalo, `aa` (`vikix agents start`) petas la samajn du en la terminalo mem kaj lanĉas la agenton tie, en la dosierujo kie vi estas aŭ ĉe la nova laborposteno. Antaŭ ol la agento lanĉiĝas, Vikix faras kopion de viaj dosieroj, do poste:
 
 ```sh
 vikix changes      # what the agent changed in your config, notes, dotfiles

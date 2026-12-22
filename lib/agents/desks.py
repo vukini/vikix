@@ -430,16 +430,18 @@ def here(argv):
 def start(argv):
     """What Super+a asks, from a shell's prompt: an agent here or at a new
     desk, then each choice's own questions, and the agent in this
-    terminal. The rows say what *vikix-agent-choice-menu* says
-    (commands.lisp), less the terminal, which is this one."""
+    terminal. Every question is asked in the terminal too (ask_terminal,
+    through rofi), so it needs no desktop. The rows say what
+    *vikix-agent-choice-menu* says (commands.lisp), less the terminal,
+    which is this one."""
+    global ASK_IN_TERMINAL
     if argv:
         die(f"vikix agents start: {argv[0]}? It takes no words, and asks (vikix agents help start)")
+    ASK_IN_TERMINAL = True
     picked = rofi("AI agent", "Where the agent works: it starts in this terminal either way.",
                   ["Agent here: pick which, then it starts in this folder",
                    "Agent at a new desk: pick a project, a topic and the task; a worktree of its own, "
-                   "and the agent at it"],
-                  'no desktop to ask on: vikix agent starts yours in this folder, and '
-                  'vikix agents desk PROJECT TOPIC --task "..." --here one at a desk')
+                   "and the agent at it"])
     if picked is None or not picked.isdigit():
         return 0
     return here(["--here"]) if picked == "0" else desk(["--here"])

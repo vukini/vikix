@@ -70,8 +70,11 @@
                        a topic, the task), and the agent starts in this
                        terminal, under vikix agent as every agent Vikix
                        starts: the snapshot, the house rules' hooks, no
-                       keys. A desk with no task typed gets a session all
-                       the same
+                       keys. The questions are asked in the terminal too
+                       (a list in fzf when it is installed, else numbered
+                       rows: a number, or letters of one), so it needs no
+                       desktop. A desk with no task typed gets a session
+                       all the same
   vikix agents desk [PROJECT [TOPIC]] [--task "..."] [--acceptance "..."] [--use NAME] [--local] [--here] [--push] [--no-tests] [--mode MODE]
                        make a desk: a worktree of the project, a branch, a record.
                        In PROJECT (one of vikix project's, by any part of

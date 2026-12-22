@@ -383,10 +383,78 @@ def projects():
     return mod
 
 
+# vikix agents start sets it: every question rofi would ask is asked in the
+# terminal the command was typed in, where its agent then starts.
+ASK_IN_TERMINAL = False
+
+
+def ask_terminal(prompt, message, lines=None):
+    """rofi's question in the terminal, with rofi's answers: one of LINES
+    (its number, as text), or with none a line of text; None when it was
+    closed (Esc in fzf, Ctrl-D, Ctrl-C, or nothing typed at a list). A
+    list is fzf's when this is a terminal and fzf is here; else numbered
+    rows, answered by a number or by letters that only one row has (its
+    first word, its start, or anywhere in it)."""
+    import textwrap
+    wide = max(40, min(shutil.get_terminal_size((80, 24)).columns, 100) - 2)
+    said = textwrap.fill(message, wide)
+    tty = sys.stdin.isatty() and sys.stderr.isatty()
+    if lines is not None and tty and shutil.which("fzf"):
+        r = subprocess.run(["fzf", "--prompt", prompt + "> ", "--header", said, "--height", "~60%", "--reverse",
+                            "--delimiter", "\t", "--with-nth", "2.."],
+                           input="\n".join(f"{i}\t{l}" for i, l in enumerate(lines)), stdout=subprocess.PIPE, text=True)
+        return r.stdout.split("\t")[0].strip() if r.returncode == 0 and r.stdout.strip() else None
+
+    def line(asked):
+        try:
+            if tty:
+                try:
+                    import readline  # noqa: F401  the arrow keys in what is typed
+                except ImportError:
+                    pass
+                return input(asked).strip()
+            sys.stderr.write(asked)
+            sys.stderr.flush()
+            got = sys.stdin.readline()
+        except (EOFError, KeyboardInterrupt):
+            got = ""
+        sys.stderr.write("\n")     # what is piped in isn't echoed: the answer's line ends here
+        sys.stderr.flush()
+        return got.strip() if got else None
+
+    sys.stderr.write("\n" + said + "\n")
+    if lines is None:
+        return line(prompt + ": ")
+    shown = list(enumerate(lines))
+    while True:
+        for i, l in shown:
+            sys.stderr.write(f"{i + 1:>3}  {l[:wide - 5]}\n")
+        got = line(f"{prompt} (a number, or letters of one; nothing leaves): ")
+        if not got:
+            return None
+        if got.isdigit():
+            if 1 <= int(got) <= len(lines):
+                return str(int(got) - 1)
+            continue
+        low = got.casefold()
+        for fits in (lambda l: (l.split() or [""])[0].casefold() == low, lambda l: l.casefold().startswith(low),
+                     lambda l: low in l.casefold()):
+            found = [(i, l) for i, l in enumerate(lines) if fits(l)]
+            if found:
+                break
+        if len(found) == 1:
+            return str(found[0][0])
+        if found:
+            shown = found
+        sys.stderr.write(f"{len(found) or 'no'} rows have \"{got}\"\n")
+
+
 def rofi(prompt, message, lines=None, absent=None):
     """Ask on the desktop: one of LINES (its number), or with none, a line
     of text. None when the menu was closed. ABSENT is what to say when
     there is no desktop to ask on."""
+    if ASK_IN_TERMINAL:
+        return ask_terminal(prompt, message, lines)
     if not os.environ.get("DISPLAY") or not shutil.which("rofi"):
         die(absent or "say which project: vikix agents desk PROJECT [TOPIC] (vikix project list names them)")
     cmd = ["rofi", "-dmenu", "-i", "-p", prompt, "-mesg", message]
