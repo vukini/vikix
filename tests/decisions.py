@@ -317,6 +317,80 @@ class Decisions(unittest.TestCase):
         snap['live_known'] = False
         self.assertIn('discovery unavailable', [i['kind'] for i in office.attention(snap)])
 
+    def test_a_worker_gone_with_no_exit_noted(self):
+        """A crash, a closed terminal or a restart of the machine leaves no
+        exit line: the running task is blocked on its worker, saying so,
+        from what is observed (settle_lost), and taken up again with a
+        launch of its own number, never put back to be started by itself."""
+        p = patch.object(T, 'LAUNCHING', self.temp.name + '/launching'); p.start(); self.addCleanup(p.stop)
+        there, gone, stands = (lambda wt: True), (lambda wt: False), (lambda wt: True)
+        state = lambda tid=None: T.load(tid or self.tid)['status']['value']
+        # No launch on record (an older task adopted): nothing says a worker was started.
+        self.assertEqual((T.settle_lost(gone, exists=stands, booted=0), state()), ([], 'running'))
+        T.launch(self.tid, 'claude', 'user', 'worker')
+        at = T.load(self.tid)['launch']['at']
+        seq = T.load(self.tid)['launch']['seq']
+        # A worker at the desk; one just started; a desk gone (settle_gone's); a launch of the scheduler's pending.
+        self.assertEqual(T.settle_lost(there, exists=stands, now=at + 500, booted=0), [])
+        self.assertEqual(T.settle_lost(gone, exists=stands, now=at + T.LOST_AFTER - 1, booted=0), [])
+        self.assertEqual(T.settle_lost(gone, exists=lambda wt: False, now=at + 500, booted=0), [])
+        os.makedirs(T.LAUNCHING); Path(T.LAUNCHING, self.tid).write_text('{}')
+        self.assertEqual(T.settle_lost(gone, exists=stands, now=at + 500, booted=0), [])
+        Path(T.LAUNCHING, self.tid).unlink()
+        self.assertEqual(state(), 'running')
+        # Gone, with nothing noted: blocked on its worker, the launch ended, the events written, once.
+        self.assertEqual(T.settle_lost(gone, exists=stands, now=at + 500, booted=at - 9), [self.tid])
+        rec = T.load(self.tid)
+        self.assertEqual((state(), rec['blocked']), ('blocked', {'on': 'worker', 'why': 'the worker left: its process is gone, no exit noted'}))
+        self.assertTrue(rec['launches'][-1]['ended'] and rec['launch']['ended'])
+        self.assertEqual(rec['launches'][-1]['left'], 'its process is gone, no exit noted')
+        kinds = [e['kind'] for e in T.events_read(task=self.tid)]
+        self.assertEqual((kinds.count('exited'), kinds.count('blocked')), (1, 1))
+        self.assertEqual(T.settle_lost(gone, exists=stands, now=at + 900, booted=0), [])
+        self.assertEqual([e['kind'] for e in T.events_read(task=self.tid)].count('exited'), 1)
+        # The Office says it, as a worker stopped.
+        row = {'id': '/test/desk', 'task_record': rec, 'agents': []}
+        items = office.attention({'tasks': [rec], 'desks': [row]})
+        self.assertEqual([(i['kind'], i['why']) for i in items], [('worker stopped', 'the worker left: its process is gone, no exit noted')])
+        self.assertEqual(T.worker_state(None, rec)['state'], 'exited')
+        # Taken up again (vikix agents resume): running, a launch more, its own number; the first one's end kept.
+        T.launch(self.tid, 'claude', 'user', 'resume')
+        rec = T.load(self.tid)
+        self.assertEqual((state(), len(rec['launches']), rec['launch']['seq'] > seq, bool(rec['launches'][0]['ended'])), ('running', 2, True, True))
+        # The machine restarted since the launch: said as that.
+        at = rec['launch']['at']
+        self.assertEqual(T.settle_lost(gone, exists=stands, now=at + 500, booted=at + 60), [self.tid])
+        self.assertEqual(T.load(self.tid)['blocked']['why'], 'the worker left: the machine restarted since its launch')
+        # A task in review needs no worker: left as it is.
+        other = T.new('Another', 'book', 'user', desk={'id': 'abd', 'worktree': '/test/other', 'branch': 'other'})
+        T.move(other['id'], 'running', 'user'); T.launch(other['id'], 'codex', 'user', 'worker')
+        T.move(other['id'], 'needs review', 'codex 7')
+        self.assertEqual((T.settle_lost(gone, exists=stands, now=at + 9000, booted=0), state(other['id'])), ([], 'needs review'))
+
+    def test_a_turn_an_api_error_ended_is_said(self):
+        """A usage limit or a login run out ends the turn and leaves the
+        worker at its prompt: its state is stopped, with the error's own
+        words, and the Office asks for you."""
+        T.launch(self.tid, 'claude', 'user', 'worker')
+        rec = T.load(self.tid)
+        agent = {'agent': 'claude', 'pid': 42, 'state': 'idle',
+                 'stopped': {'why': 'rate_limit', 'words': "You've hit your limit · resets 3pm", 'at': 1791300000}}
+        w = T.worker_state(agent, rec)
+        self.assertEqual((w['state'], w['sure'], w['why'], w['kind']), ('stopped', 'reliable', "You've hit your limit · resets 3pm", 'rate_limit'))
+        row = {'id': '/test/desk', 'task_record': rec, 'agents': [agent], 'worker_state': w}
+        items = [i for i in office.attention({'tasks': [rec], 'desks': [row]}) if i['kind'] == 'worker stopped']
+        self.assertEqual(len(items), 1)
+        self.assertEqual((items[0]['since'], items[0]['pid']), (1791300000, 42))
+        self.assertTrue(items[0]['why'].startswith("its turn ended on an API error (rate_limit): You've hit your limit · resets 3pm; speak to it"), items[0]['why'])
+        self.assertEqual(office.board_row(dict(rec, worker_state=w), row, 1791300100, {})['state'], "stopped by an API error: You've hit your limit · resets 3pm")
+        # The network's is taken up by itself, and says so.
+        agent['stopped'] = {'why': 'network', 'words': 'Connection error', 'at': 1791300000}
+        w = T.worker_state(agent, rec)
+        items = [i for i in office.attention({'tasks': [rec], 'desks': [dict(row, worker_state=w)]}) if i['kind'] == 'worker stopped']
+        self.assertTrue(items[0]['why'].endswith('taken up again by itself when the network is back'), items[0]['why'])
+        # Paused or held comes first; an agent with no such note is as before.
+        self.assertEqual(T.worker_state({'agent': 'claude', 'state': 'idle'}, rec)['state'], 'idle')
+
     def test_release_under_way_asks_nothing(self):
         """A task ready for release has a Release item until the release is
         started, in the Office or by the agent: under way, the item goes and

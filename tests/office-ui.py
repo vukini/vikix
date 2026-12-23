@@ -129,6 +129,56 @@ class Office(unittest.TestCase):
                          (T.load(task['id'])['launch']['seq'], 'idle', 'running'))
         self.assertGreater(row['launch_seq'], 0)
 
+    def test_a_lost_worker_and_a_stopped_turn_in_the_snapshot(self):
+        """A running task whose worker is gone with no exit noted is blocked
+        on its worker by the snapshot that sees it (settle_lost), never
+        while an agent is at the desk or the live agents are unknown; and a
+        turn an API error ended (the watcher's file for the agent) is the
+        worker's state, stopped, and a thing that needs you."""
+        T = A.tasks_module()
+        rec = H.update('', self.folder, lambda r: H.set_task(r, 'Fix the picker', 'user'), project='book', branch='picker')
+        task = T.new(f'Fix the picker {os.getpid()} {time.time()}', 'book', 'user', desk=T.desk_of_record(rec))
+        rec = H.update('', self.folder, lambda r: r['task'].update(id=task['id']))
+        T.launch(task['id'], 'claude', 'user', 'worker')
+        def old(r):   # launched ten minutes ago
+            r['launch']['at'] -= 600; r['launches'][-1]['at'] -= 600
+        T.update(task['id'], old)
+        self.records = [rec]
+        state = lambda: T.load(task['id'])['status']['value']
+        # Its agent at the desk: running. The watcher's note of an API error: stopped, said.
+        self.agents = [self.agent(1, 'idle')]
+        self.agents[0]['agent'] = 'claude'
+        self.assertEqual((office.snapshot(A)['desks'][0]['worker_state']['state'], state()), ('idle', 'running'))
+        watch = Path(T.OFFICE, 'reconnect'); watch.mkdir(parents=True, exist_ok=True)
+        note = watch / '1.json'
+        self.addCleanup(lambda: note.exists() and note.unlink())
+        note.write_text(json.dumps({'watcher': 9, 'agent': 1, 'folder': self.folder, 'stopped_at': 1791300000,
+                                    'error': "You've hit your limit · resets 3pm", 'kind': 'rate_limit'}))
+        snap = office.snapshot(A)
+        w = snap['desks'][0]['worker_state']
+        self.assertEqual((w['state'], w['kind'], w['why'], state()), ('stopped', 'rate_limit', "You've hit your limit · resets 3pm", 'running'))
+        asks = [i for i in office.attention(snap) if i['kind'] == 'worker stopped' and i['task'] == task['id']]
+        self.assertEqual([(i['since'], i['pid']) for i in asks], [(1791300000, 1)])
+        self.assertIn("its turn ended on an API error (rate_limit): You've hit your limit", asks[0]['why'])
+        # Working again: the conversation went on, whatever the file still says.
+        self.agents = [self.agent(1, 'working')]
+        self.assertNotEqual(office.snapshot(A)['desks'][0]['worker_state']['state'], 'stopped')
+        note.unlink()
+        # Nobody at the desk, the live agents unknown: nothing is settled.
+        self.agents = []
+        with patch.object(A, 'desktop', side_effect=OSError('no')):
+            self.assertEqual(office.snapshot(A)['live_known'], False)
+        self.assertEqual(state(), 'running')
+        # Nobody at the desk, and that is known: blocked on its worker, said, once.
+        snap = office.snapshot(A)
+        got = T.load(task['id'])
+        self.assertEqual((state(), got['blocked']['on'], snap['errors']), ('blocked', 'worker', []))
+        self.assertRegex(got['blocked']['why'], r'^the worker left: (its process is gone, no exit noted|the machine restarted since its launch)$')
+        asks = [i for i in office.attention(snap) if i['kind'] == 'worker stopped' and i['task'] == task['id']]
+        self.assertEqual(len(asks), 1)
+        office.snapshot(A)
+        self.assertEqual([e['kind'] for e in T.events_read(task=task['id'])].count('exited'), 1)
+
     def test_board_sections_from_the_snapshot(self):
         """The board (phase 4): a row a task in the section its state says,
         the line every view shows (number, provider, place, how long, the

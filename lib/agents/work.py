@@ -184,6 +184,7 @@ def exited_cmd(argv):
             tid = argv.pop(0) if argv else ""
         else:
             return 0
+    starting_clear(os.getcwd())   # the worker started here has come and gone: another may start at once
     try:
         if not tid:
             tid = task_id_at(os.getcwd())

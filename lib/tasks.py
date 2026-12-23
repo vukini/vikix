@@ -131,6 +131,7 @@ LOG_MAX = 40
 LAUNCHES_MAX = 50
 FAILED_WITHIN = 60       # a process gone this soon after its launch failed, as far as the record can tell
 STARTING_WITHIN = 30     # a launch intent this young is a worker starting
+LOST_AFTER = 120         # a launch this old with no worker at the desk and no exit noted is a worker lost
 SURE = ("reliable", "inferred", "unknown")
 
 _H = None
@@ -805,6 +806,11 @@ def worker_state(agent, task, now=None):
             return _state("paused", "the pause file", "reliable", by=(agent["paused"] or {}).get("by", ""))
         if agent.get("waits"):
             return _state("held", "the notes of the tests and the release queue", "reliable", why=str(agent["waits"])[:120])
+        if agent.get("stopped"):
+            # Its turn ended on an API error (a usage limit, a login run out, the
+            # network): the conversation's own last message, read by its watcher.
+            return _state("stopped", "the conversation's last message, an API error", "reliable",
+                          why=str((agent["stopped"] or {}).get("words") or "")[:200], kind=(agent["stopped"] or {}).get("why", ""))
         s = str(agent.get("state") or "")
         noted = bool(agent.get("said"))
         if s in ("asks", "permission"):
@@ -1033,6 +1039,56 @@ def settle_gone(by="vikix", exists=os.path.isdir):
         why = f"desk removed: {wt.replace(os.path.expanduser('~'), '~', 1)} is gone" + (f", its branch {branch}" if branch else "")
         try:
             move(t["id"], "blocked", by, why, blocked_on="desk", data={"worktree": wt})
+            moved.append(t["id"])
+        except (TaskError, OSError, ValueError):
+            continue
+    return moved
+
+
+def boot_time():
+    """When the machine started (epoch seconds, the kernel's), 0 unknown."""
+    try:
+        with open("/proc/stat") as f:
+            for line in f:
+                if line.startswith("btime "):
+                    return int(line.split()[1])
+    except (OSError, ValueError, IndexError):
+        pass
+    return 0
+
+
+def settle_lost(there, by="vikix", now=None, booted=None, exists=os.path.isdir):
+    """The running tasks whose worker is gone with no exit noted, blocked
+    on their worker, saying so: the launcher's exit line and the hook's
+    note (exited) never ran, because the terminal was closed, the launcher
+    killed with its agent, or the machine went down. Told from facts
+    observed, as settle_gone tells a desk gone: the task is running, its
+    desk stands, its last launch is on record with no end, older than
+    LOST_AFTER, no launch of the scheduler's is pending for it (recover in
+    lib/scheduler.py has those), and THERE(worktree) says no agent is at
+    the desk (the caller's reading of the live agents: only called when
+    that reading is known). The machine restarted since the launch is said
+    as that. A task with no launch on record (an older one adopted) is left
+    alone: nothing says a worker was ever started. Nothing is launched
+    here and nothing is thrown away: the desk keeps its files and its
+    record its conversation, for vikix agents resume. The ids moved."""
+    now = int(now or time.time())
+    booted = boot_time() if booted is None else booted
+    moved = []
+    for t in all_tasks():
+        if (t.get("status") or {}).get("value") != "running":
+            continue
+        wt = (t.get("desk") or {}).get("worktree") or ""
+        launches = t.get("launches") or ([t["launch"]] if t.get("launch") else [])
+        last = launches[-1] if launches else None
+        if not wt or not exists(wt) or not last or last.get("ended") or (t.get("launch") or {}).get("ended"):
+            continue
+        began = int(last.get("at") or 0)
+        if now - began < LOST_AFTER or os.path.exists(os.path.join(LAUNCHING, t["id"])) or there(wt):
+            continue
+        reason = "the machine restarted since its launch" if booted and booted > began else "its process is gone, no exit noted"
+        try:
+            exited(t["id"], reason=reason, by=by)
             moved.append(t["id"])
         except (TaskError, OSError, ValueError):
             continue

@@ -349,6 +349,25 @@ check "an agent at the desk already: refused, with the way to it: $out" grep -q 
 out=$(resume c --here --another --use claude)
 check "--another starts a second one there" grep -q "^AGENT ARGS: --use claude --resume 0f1e2d3c" <<<"$out"
 rm -r "$t/proc/1005"
+# Never two at once by a start made twice: a worker just started in a terminal isn't
+# seen for its first seconds, and a second start in that time is refused (here the
+# terminal is a stand-in that never runs its agent, so none ever shows and no exit is noted).
+printf '#!/bin/sh\nexit 0\n' > "$t/bin/term-quiet"; chmod +x "$t/bin/term-quiet"
+out=$(DISPLAY=:7 VIKIX_TERMINAL="$t/bin/term-quiet" VIKIX_EVAL=/bin/true resume c --use claude)
+check "a start in a terminal of its own: $out" grep -q "resumed: claude" <<<"$out"
+out=$(DISPLAY=:7 VIKIX_TERMINAL="$t/bin/term-quiet" VIKIX_EVAL=/bin/true resume c --use claude)
+check "a second start within seconds is refused, no second worker: $(tail -1 <<<"$out")" \
+  grep -qE "a worker was started at this desk [0-9]+ s ago and isn.t seen yet: a desk takes its workers one at a time" <<<"$out"
+out=$(VIKIX_AGENT_CMD="$t/bin/agent" python3 "$here/bin/vikix-agents" worker c "Chapter four" --here 2>&1 </dev/null || true)
+check "a new worker there is refused the same way: $(tail -1 <<<"$out")" grep -q "a worker was started at this desk" <<<"$out"
+out=$(resume c --here --another --use claude)
+check "--another is a second one on purpose" grep -q "^AGENT ARGS: --use claude --resume 0f1e2d3c" <<<"$out"
+out=$(VIKIX_STARTING_FOR=0 resume c --here --use claude)
+check "past the time, the agents seen decide again" grep -q "^AGENT ARGS: --use claude --resume 0f1e2d3c" <<<"$out"
+# The launcher's exit line clears it: a worker that ended at once can be started again at once.
+(cd "$t/src/book-c" && agents exited --code 1 >/dev/null 2>&1) || true
+out=$(resume c --here --use claude)
+check "after the worker's exit is noted, a start goes at once: $(tail -1 <<<"$out")" grep -q "^AGENT ARGS: --use claude --resume 0f1e2d3c" <<<"$out"
 out=$(resume a --here)
 check "a desk whose folder is gone says how to make it again, and keeps the record: $out" grep -q 'book-a is gone: vikix agents desk book a makes the worktree again (the record is kept' <<<"$out"
 

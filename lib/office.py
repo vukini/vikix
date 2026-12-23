@@ -429,6 +429,16 @@ def attention(snapshot, now=None, quiet=20):
             add('proposed', task, row, 'proposed by ' + task['origin'].get('by', 'an agent'), task.get('created'), actions=['go'])
         last = max([task.get('activity') or 0] + [a.get('activity_at') or 0 for a in row.get('agents', [])])
         worker = row.get('worker_state') or task.get('worker') or {}
+        # A worker whose turn an API error ended (a usage limit, a login run
+        # out) sits at its prompt with the task open: said, with the error's
+        # own words, and what takes the task up.
+        if worker.get('state') == 'stopped' and state in ('running', 'needs decision', 'needs review'):
+            stopped = ((row.get('agents') or [{}])[0].get('stopped') or {})
+            add('worker stopped', task, row,
+                (f"its turn ended on an API error ({worker.get('kind') or 'api error'}): {worker.get('why') or 'see its terminal'}"
+                 + ('; taken up again by itself when the network is back' if worker.get('kind') == 'network'
+                    else '; speak to it when that is over, or hand the task over (vikix agents handover DESK --to NAME)')),
+                stopped.get('at'), actions=['go', 'tell'])
         if state == 'running' and worker.get('sure', 'unknown') in ('inferred', 'unknown') and last and now - last >= quiet * 60:
             add('uncertain', task, row, f'no reliable activity for {(now-last)//60} min; inspect the worker', last, actions=['go', 'tell'])
     for e in snapshot.get('clashes', []):
@@ -523,7 +533,8 @@ def board_row(task, desk, now, queue_rows):
     if state in ('running', 'needs decision', 'needs review'):
         w = worker.get('state', '')
         if state == 'running':
-            words = ('idle, task open' if w == 'idle' else w if w in ('starting', 'paused', 'waiting for permission', 'waiting for input')
+            words = ('idle, task open' if w == 'idle' else f"stopped by an API error: {worker.get('why', '')}" if w == 'stopped'
+                     else w if w in ('starting', 'paused', 'waiting for permission', 'waiting for input')
                      else f"held: {worker.get('why', '')}" if w == 'held' else 'running' if w == 'running'
                      else f'running, worker {w}' if w in ('exited', 'failed') else 'running' if not w else f'running, worker {w}')
         else:
@@ -1033,6 +1044,18 @@ def snapshot(api, include_queue=True):
                 a['activity_at'] = max(a['activity_at'], a['attention_since'])
         except OSError:
             pass
+        # A turn an API error ended (a usage limit, a login run out, the network):
+        # the agent's watcher keeps the error while it is the conversation's last
+        # word (lib/agents/handoffs.py, reconnect_follow). Only while the agent
+        # isn't working: a turn begun since is the conversation going on.
+        try:
+            with open(os.path.join(api.tasks_module().OFFICE, 'reconnect', f"{a['pid']}.json")) as f:
+                w = json.load(f)
+            at_ = w.get('stopped_at') or w.get('gone_at')
+            if isinstance(w, dict) and at_ and w.get('agent') == a['pid'] and a.get('state') != 'working':
+                a['stopped'] = {'why': str(w.get('kind') or 'network')[:40], 'words': str(w.get('error') or '')[:300], 'at': int(at_)}
+        except (OSError, ValueError, TypeError):
+            pass
         if a['pid'] in held and a.get('state') in ('working', 'running', 'idle'):
             a['doing'], a['waits'] = held[a['pid']]
         # Shells it left sleeping in a loop (vikix agents tidy), while at its prompt.
@@ -1042,6 +1065,16 @@ def snapshot(api, include_queue=True):
             a['idle_shells'] = []
     default = api.default_agent()
     archive_records = []
+    # A third write of the same kind (after the adoption and settle_gone): a
+    # running task whose worker is gone with no exit noted (a closed terminal,
+    # a kill, the machine restarted) goes to blocked on its worker, saying so
+    # (lib/tasks.py settle_lost). Only when the live agents are known.
+    if live_known:
+        at_desk = {agent_folder(a) for a in agents if a.get('folder')}
+        try:
+            T.settle_lost(lambda wt: os.path.realpath(wt) in at_desk)
+        except Exception as e:  # noqa: BLE001
+            errors.append(f'Lost workers not settled: {e}')
     tasks, sequence = task_rows(api, events_grouped(api), errors)
     for path, row in rows.items():
         d = row['desk']

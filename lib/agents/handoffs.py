@@ -483,31 +483,41 @@ def transcript_tail(path, size=65536):
     return out
 
 
-def network_stop(path):
-    """Whether the conversation at PATH ended with the network gone: the
-    last message (the agent's or the user's; the lines after a turn, its
-    duration and the snapshots, are no message) is an API error of the
-    connection kind. (the error's words, when) or None: a message after it,
-    the user's "continue" or the agent going on, is None too."""
+def api_stop(path):
+    """Whether the conversation at PATH ended on an API error: the last
+    message (the agent's or the user's; the lines after a turn, its
+    duration and the snapshots, are no message) is one Claude Code marks
+    as an API error. (the error's words, when, its kind) or None: a
+    message after it, the user's "continue" or the agent going on, is None
+    too. The kind is "network" for the connection's errors, else the
+    error's own name (rate_limit for a usage limit, authentication_failed
+    for a login run out), "api error" when it has none: read, never
+    guessed, and the words are Claude Code's own."""
     for e in reversed(transcript_tail(path)):
         if e.get("type") not in ("assistant", "user"):
             continue
         m = e.get("message") or {}
         if e.get("type") != "assistant" or not e.get("isApiErrorMessage"):
             return None
-        if e.get("error") in NOT_NETWORK:
-            return None
         text = " ".join(c.get("text", "") for c in (m.get("content") or []) if isinstance(c, dict)).strip()
-        if not NETWORK_ERROR.search(text):
-            return None
+        named = e.get("error") if isinstance(e.get("error"), str) else ""
+        kind = "network" if named not in NOT_NETWORK and NETWORK_ERROR.search(text) else (named or "api error")
         stamp = 0
         try:
             from datetime import datetime
             stamp = int(datetime.fromisoformat((e.get("timestamp") or "").replace("Z", "+00:00")).timestamp())
         except ValueError:
             pass
-        return text[:300], stamp
+        return text[:300], stamp, kind[:40]
     return None
+
+
+def network_stop(path):
+    """Whether the conversation at PATH ended with the network gone (an
+    API error of the connection kind, never a login or the credits): (the
+    error's words, when) or None."""
+    seen = api_stop(path)
+    return seen[:2] if seen and seen[2] == "network" else None
 
 
 def api_host():
@@ -604,18 +614,19 @@ def reconnect_watch(got, me):
                                     "since": int(time.time())})
 
 
-def reconnect_note_stop(a):
-    """The agent A's turn, ended by the network with no Stop hook run,
-    noted in the journal as a stop with why, once: the listing says so,
-    and wake asks the journal whether it sits at its prompt."""
+def reconnect_note_stop(a, why="network", words=""):
+    """The agent A's turn, ended by the network (or another API error:
+    WHY its kind, WORDS Claude Code's own) with no Stop hook run, noted in
+    the journal as a stop with why, once: the listing says so, and wake
+    asks the journal whether it sits at its prompt."""
     last = None
     for e in journal_read():
         if e.get("pid") == a["pid"] and e.get("kind") in ("turn", "edit", "crossing", "shell", "stop"):
             last = e
-    if last and last.get("kind") == "stop" and last.get("why") == "network":
+    if last and last.get("kind") == "stop" and last.get("why") == why:
         return
-    journal_add({"at": int(time.time()), "kind": "stop", "agent": a["agent"], "pid": a["pid"], "folder": a["folder"],
-                 "file": "", "why": "network"})
+    journal_add(dict({"at": int(time.time()), "kind": "stop", "agent": a["agent"], "pid": a["pid"], "folder": a["folder"],
+                      "file": "", "why": why}, **({"words": words[:200]} if words else {})))
 
 
 def reconnect_log(folder, by, what):
@@ -697,6 +708,7 @@ def reconnect_watch_loop(folder, pid, path):
 def reconnect_follow(folder, pid, path, a, w):
     last = None
     gone_at = None
+    stopped = None   # a turn ended by an API error that isn't the network's: said, never woken from here
     while True:
         if process_gone(pid):
             print(f"{who(a)} has left", flush=True)
@@ -708,7 +720,24 @@ def reconnect_follow(folder, pid, path, a, w):
             mark = None
         if mark != last:
             last = mark
-            seen = network_stop(path) if mark else None
+            ended = api_stop(path) if mark else None
+            seen = ended[:2] if ended and ended[2] == "network" else None
+            # A usage limit, a login run out, any API error that isn't the
+            # network's: nothing here can mend it, so it is said (the watcher's
+            # file, which the Office reads; the journal; the desk's log) and the
+            # worker left at its prompt for the user, a resume or a handover.
+            other = ended if ended and ended[2] != "network" else None
+            if other and other != stopped:
+                stopped = other
+                reconnect_write(pid, dict(w, stopped_at=other[1] or int(time.time()), error=other[0], kind=other[2]))
+                reconnect_note_stop(a, other[2], other[0])
+                reconnect_log(folder, "vikix", f"{who(a)}'s turn ended on an API error ({other[2]}): {other[0]}"[:300])
+                print(f"{at(int(time.time()))}: its turn ended on an API error ({other[2]}): {other[0]}", flush=True)
+            elif stopped and not other:
+                stopped = None
+                if not seen:
+                    reconnect_write(pid, w)
+                print(f"{at(int(time.time()))}: the conversation went on after the API error", flush=True)
             if seen and not gone_at:
                 gone_at = int(time.time())
                 reconnect_write(pid, dict(w, gone_at=gone_at, error=seen[0]))
@@ -1129,6 +1158,8 @@ def resume(argv):
     if at and not another:
         die(f"{', '.join(who(a) for a in at)} is at this desk already: go to it (vikix agents, Super+m), "
             "or --another starts a second agent there")
+    if not another and starting_refusal(folder):
+        die(starting_refusal(folder))
     sessions = (rec or {}).get("sessions", [])
     provider = use or (sessions[-1]["provider"] if sessions else "") or default_agent()
     # The mode: the one given, else the last launch's for the same provider, else the house default for Codex.
@@ -1214,6 +1245,7 @@ def resume(argv):
                         list(plan["args"]) + list(first), mode=mode, task=((rec or {}).get("task") or {}).get("id") or "")
     if here:
         open_here(folder, start)
+    starting_mark(folder)
     workspace = open_at(folder, start, desk_name(folder))
     if workspace:
         print(f"on workspace {workspace}")

@@ -292,6 +292,8 @@ def worker_at(folder, task, use, local, here, push, said, name, notests=False, m
         # so the house rules couldn't either.
         die(f"{', '.join(who(a) for a in at)} is at this desk already, and a desk takes its workers one at a time: "
             f"vikix agents tell {name} \"...\" leaves it a note, vikix agents dismiss {name} ends it first")
+    if starting_refusal(folder):
+        die(starting_refusal(folder))
     provider = use or default_agent()
     mode = mode_check(provider, mode)
     if mode is None and provider == "codex":
@@ -374,6 +376,7 @@ def worker_at(folder, task, use, local, here, push, said, name, notests=False, m
         if task and not first:
             print(f"The task: {task}")
         open_here(folder, start)
+    starting_mark(folder)
     workspace = open_at(folder, start, name)
     print(said + (f", on workspace {workspace}" if workspace else ""))
     return 0

@@ -13,7 +13,8 @@
 #   woken: asked to exit, its conversation resumed with the words to carry
 #   on, the record logging it, the watcher gone; a user who went on (a
 #   message after the error) is left alone; a login error is no network
-#   stop; the watcher ends with its agent; reconnect by hand says what it
+#   stop, but is kept and said as a turn an API error ended, as a usage
+#   limit is, and nobody is woken for it; the watcher ends with its agent; reconnect by hand says what it
 #   finds.
 
 set -euo pipefail
@@ -164,9 +165,30 @@ out=$(agents reconnect a)
 check "a login that expired is no network stop: $out" grep -q "book-a: claude $spid: its last turn wasn.t ended by the network" <<<"$out"
 sleep 2
 check "nor for the watcher" test -z "$(watcher_of "$spid" gone_at)"
+# It is said all the same: a turn an API error ended leaves the worker at its
+# prompt with its task open, and nobody was told (a usage limit, a login run out).
+check "but the watcher keeps it as a turn an API error ended, with its kind and words: $(watcher_of "$spid" kind) $(watcher_of "$spid" error)" \
+  wait_for 40 "[ -n \"\$(watcher_of $spid stopped_at)\" ] && [ \"\$(watcher_of $spid kind)\" = authentication_failed ] && [ \"\$(watcher_of $spid error)\" = 'Login expired · Please run /login' ]"
+check "notes the stop in the journal with that why and the words" \
+  grep -q "\"kind\": \"stop\", \"agent\": \"claude\", \"pid\": $spid, .*\"why\": \"authentication_failed\", \"words\": \"Login expired" "$journal"
+out=$(python3 - "$here/bin/vikix-agents" "$spid" "$t/src/book-a" <<'PY'
+import runpy, sys
+g = runpy.run_path(sys.argv[1], run_name="not_main")
+print(g["journal_states"]([{"agent": "claude", "pid": int(sys.argv[2]), "folder": sys.argv[3], "state": "running", "doing": ""}])[0]["doing"])
+PY
+)
+check "the listing's words: $out" test "$out" = "stopped by an API error (authentication_failed): Login expired · Please run /login"
+check "and the desk's log says it" grep -q "claude $spid's turn ended on an API error (authentication_failed): Login expired" <<<"$(agents handoff a --json)"
+rm -f "$t/term-out"
 : > "$transcript"; say_user "x"; api_error rate_limit "You're out of usage credits. Run /usage-credits to keep using Fable 5.1 or /model to switch models."; after_turn
 out=$(agents reconnect a)
 check "nor the credits: $out" grep -q "its last turn wasn.t ended by the network" <<<"$out"
+check "a usage limit is kept the same way, by its own name: $(watcher_of "$spid" kind)" \
+  wait_for 40 "[ \"\$(watcher_of $spid kind)\" = rate_limit ] && watcher_of $spid error | grep -q 'out of usage credits'"
+check "nobody is woken for it, and the agent is untouched" bash -c 'kill -0 "$1" && [ ! -f "$2" ]' _ "$spid" "$t/term-out"
+say_user "continue"; say_assistant "Going on."; after_turn
+check "the conversation going on clears it" wait_for 40 "[ -z \"\$(watcher_of $spid stopped_at)\" ]"
+: > "$transcript"; say_user "x"; api_error rate_limit "You're out of usage credits."; after_turn
 out=$(agents reconnect --all)
 check "--all looks at every desk with an agent: $out" grep -q "book-a: claude $spid: its last turn wasn.t ended by the network" <<<"$out"
 out=$(agents reconnect a --wrong)
@@ -194,5 +216,5 @@ check "as its prompt: $(cat "$t/term-out" 2>/dev/null)" \
 wait "$spid" 2>/dev/null || true
 kill "$listener" 2>/dev/null || true; wait "$listener" 2>/dev/null || true; listener=""
 
-[ $fail = 0 ] && echo "reconnect: ok (the hook starts one watcher per Claude Code at a desk; a turn the network ended is noted, said, and taken up again when the API's host answers; the user going on, a login or the credits wake nobody; the watcher ends with its agent; reconnect by hand, with --wait)"
+[ $fail = 0 ] && echo "reconnect: ok (the hook starts one watcher per Claude Code at a desk; a turn the network ended is noted, said, and taken up again when the API's host answers; the user going on, a login or the credits wake nobody, and are said as a turn an API error ended; the watcher ends with its agent; reconnect by hand, with --wait)"
 exit $fail

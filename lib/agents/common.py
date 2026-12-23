@@ -668,6 +668,56 @@ def agents_at(folder):
     return [a for a in live_agents() if a["folder"] and os.path.realpath(a["folder"]) == os.path.realpath(folder)]
 
 
+# A worker just started at a desk is not seen for its first seconds (the
+# terminal opens, the agent's program starts): a second start in that time
+# (Resume pressed twice) would put two workers in one worktree. So a start
+# leaves a mark, which a second start within STARTING_FOR seconds is refused
+# by; the launcher's exit line clears it (a worker that ended at once can be
+# started again at once), and past that time the agents seen decide.
+STARTING_FOR = int(os.environ.get("VIKIX_STARTING_FOR") or 30)
+
+
+def starting_path(folder):
+    import hashlib
+    return os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state"),
+                        "vikix", "office", "starting", hashlib.sha1(os.path.realpath(folder).encode()).hexdigest()[:20])
+
+
+def starting_age(folder):
+    """How many seconds ago a worker was started at FOLDER, when that is
+    under STARTING_FOR; None otherwise."""
+    try:
+        age = int(time.time() - os.path.getmtime(starting_path(folder)))
+    except OSError:
+        return None
+    return age if 0 <= age < STARTING_FOR else None
+
+
+def starting_mark(folder):
+    try:
+        os.makedirs(os.path.dirname(starting_path(folder)), exist_ok=True)
+        with open(starting_path(folder), "w") as f:
+            f.write(os.path.realpath(folder) + "\n")
+    except OSError:
+        pass
+
+
+def starting_clear(folder):
+    try:
+        os.unlink(starting_path(folder))
+    except OSError:
+        pass
+
+
+def starting_refusal(folder):
+    """The words that refuse a second start at FOLDER, '' when none is under way."""
+    age = starting_age(folder)
+    if age is None:
+        return ""
+    return (f"a worker was started at this desk {age} s ago and isn't seen yet: a desk takes its workers one at a time "
+            "(vikix agents shows it once it is up; --another, on resume, starts a second on purpose)")
+
+
 def process_gone(pid):
     """Whether the process PID has ended, asked of the kernel (never of
     the /proc the tests make up, which outlives their stand-ins)."""
@@ -1090,7 +1140,9 @@ def journal_states(agents):
         ago = max(0, now - e.get("at", 0))
         if e["kind"] == "stop":
             a["state"], a["doing"] = "idle", ("stopped by the network: taken up again when it is back"
-                                              if e.get("why") == "network" else "at its prompt")
+                                              if e.get("why") == "network"
+                                              else f"stopped by an API error ({e['why']}): {e.get('words') or 'see its terminal'}"
+                                              if e.get("why") else "at its prompt")
         elif ago <= WORKING_WINDOW:
             a["state"], a["doing"] = "working", f"working ({JOURNAL_DOING[e['kind']]} {how_long(ago)} ago)"
     return agents
