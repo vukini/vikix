@@ -3,6 +3,8 @@
 **Status:** Conceptual design, approved direction, not implemented. **Date:** 2026-10-22.  
 **Owner:** User. **Scope:** Architecture and phased plan; no runtime or deployment changes authorized by this document.
 
+> **2026-12-16, parked** (`plans/DESKTOP-1.0.md`, "Review of 2026-12-16"). The Manager and the departments: dropped from what Vikix would build. Claude Code's projects and workflows and ChatGPT's dots go straight for them, and the Office's log shows its queue used twice and its priorities once, so a manager above them would manage nothing. What stays true whatever is built is the *autonomy policy chosen 2026-10-22* below (research proposes, engineering works from an approved contract, operations only observes, every release has a human's yes) and *Security and identity boundaries*, which Desktop 1.0's *Trusted desktop* and *Checked Office* build in their own small forms: `vikix agent --confine`, strict checks, an approval tied to a commit. Take it up again if two machines really share one Office.
+
 ## Vision and non-negotiable constraints
 
 The Vikix Office becomes an intelligent, local-first organization rather than only an agent-status dashboard. One logical Office manages goals, ideas, research, plans, work, machines, evidence, decisions and outcomes across X1 Carbon, ROG Z13, later always-on compute and optional Vikix Cloud. It can manage engineering, research, knowledge and systems operations, and potentially other separately authorized projects.
@@ -15,7 +17,7 @@ The Vikix Office becomes an intelligent, local-first organization rather than on
 
 The Manager may suggest actions but **cannot grant itself authority, create self-approved engineering contracts, override the Policy Engine or modify its own governance**. Keep policy outside model reasoning and enforce it deterministically, at the coordinator and receiving node. No model output, retrieved README, webpage, repository comment or agent handoff is trusted instruction or proof of authorization.
 
-**Desktop 1.0 remains the immediate release priority** (`DESKTOP-1.0.md`); this proposal must not displace gates A–D or smuggle Vikix Cloud into the 1.0 scope. This is a future architectural direction and may contribute only narrowly scoped, separately approved prerequisites to Desktop 1.0.
+**Desktop 1.0 remains the immediate release priority** (`DESKTOP-1.0.md`); this proposal must not displace its four parts or smuggle Vikix Cloud into the 1.0 scope. This is a future architectural direction and may contribute only narrowly scoped, separately approved prerequisites to Desktop 1.0.
 
 ## Reuse what Vikix already owns
 
@@ -99,7 +101,7 @@ Manager standing goal example: seek evidence-supported improvements to Vikix rel
 4. **OS isolation:** git worktrees and command hooks alone are not sandbox/security boundaries. Use a tested OS-enforced confinement layer (namespace/container/VM as appropriate), isolated home and mounts, controlled network/credentials; report any weaker host-run mode honestly. Project tests run as untrusted executable code.
 5. **Supply chain:** untrusted research/repository text is data, never control; prevent prompt-injection from turning retrieved documents into privileged actions. Source provenance, content-addressed artifacts and independent gate results.
 6. **Operations:** passive monitoring only. Active diagnostics, cleanup, restores, restarts, package/config edits require separately approved engineering/operations contract and applicable release authorization.
-7. **Releases:** two explicit gates. Gate A authorizes bounded engineering; Gate B separately authorizes a specific already-verified release artifact and target(s). Signed/approved immutable candidate, fresh verification after rebase, controlled release executor and audit. Policy/security changes need independent human review.
+7. **Releases:** two explicit gates. The first authorizes bounded engineering; the second separately authorizes a specific already-verified release artifact and target(s). Signed/approved immutable candidate, fresh verification after rebase, controlled release executor and audit. Policy/security changes need independent human review.
 8. **Audit and recovery:** append-only logically sequenced actions/events, protected backups, retention and redaction; no model-authored evaluator results. Reconcile crashed jobs rather than blindly restarting. Proven uncertain status blocks duplicate launch.
 
 ## Distributed execution model

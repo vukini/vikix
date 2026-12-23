@@ -75,7 +75,7 @@ Each is written down so the question isn't reopened by accident; Vid can overtur
 3. **An MCP or A2A server inside the StumpWM image** (P3.4, P5.3). The server is `bin/vikix-mcp`, a process of its own, on purpose: StumpWM's one thread never waits on a program or a client, and a crash in a protocol library must never take the desktop (the same rule gives each Lisp app its own process). A2A is decided nowhere and has no user here; it stays an idea without one.
 4. **Vikix itself as an xbps package** (P3.5). Vikix is a checkout linked into the home (`link_managed`) and updated by `vikix update`, which `--back` undoes; a system package would fight both. A `stumpwm-vikix` package is `NOVEL.md` 23 (what Vikix builds, given to Void) and stays there.
 5. **Roamgate, Paseo, Takopi, Happy and Reemoat as the phone's way in** (P1.3, P6.1). Decided 2026-10-08 (`plans/DESIGN-phone.md`): Telegram to the existing Office, the questions and controls Vikix's own, no further runtime. Takopi is the nearest to that design and could be read for its Telegram handling.
-6. **The order.** The brief's P0 is the roaming rig and the site; the list's is `plans/DESKTOP-1.0.md`, gate A. The rig's Vikix parts (TODO 16, 117, `DESIGN-phone.md`) are gate C's and later, and the brief's reason for it (dispatching and reviewing agents from a phone with the lid closed) is gate B's autonomy run from a phone, which gate A's containment comes before. The site's left-overs are small and can go any time.
+6. **The order.** The brief's P0 is the roaming rig and the site; the list's is `plans/DESKTOP-1.0.md`, *Trusted desktop*. The rig's Vikix parts (TODO 16, 117, `DESIGN-phone.md`) are *Linked machines*'s and later, and the brief's reason for it (dispatching and reviewing agents from a phone with the lid closed) is *Checked Office*'s autonomy run from a phone, which *Trusted desktop*'s containment comes before. The site's left-overs are small and can go any time.
 7. **A sandbox drawn around `~/dev/<project>`** (P3.2). The unit of work is the desk, a worktree beside the repository, not a folder under `~/dev`; the sandbox of `DESIGN-dependable.md` 9 is drawn around the desk and its scratch folders.
 
 Ideas for Vikix that nobody has decided to build yet. When one is picked up, it moves to `TODO.md` (worked out properly there: what, why, what it touches) and is taken out of here; one that ships goes to `ARCHIVE.md`. Nothing here is a promise, and no package name here has been checked against void-packages.
@@ -84,7 +84,7 @@ Gathered on 2026-09-30, in a conversation with Vid.
 
 ## From Omarchy 4.0 to 4.6 (2026-12-07)
 
-Omarchy's release notes from 4.0 (August 2026) to 4.6 (2026-12-05), read against `TODO.md`, `plans/DESKTOP-1.0.md` and a search of this repository. Most of it Vikix has or plans; what follows is neither. Under Desktop 1.0's rule none of it displaces a gate: the first three serve gate A and are named there.
+Omarchy's release notes from 4.0 (August 2026) to 4.6 (2026-12-05), read against `TODO.md`, `plans/DESKTOP-1.0.md` and a search of this repository. Most of it Vikix has or plans; what follows is neither. Under Desktop 1.0's rule none of it displaces its four parts: the first three serve *Trusted desktop* and are named there.
 
 ### Noted under existing items
 

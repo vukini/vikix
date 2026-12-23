@@ -4,6 +4,10 @@ Grok Bot (xAI's agent desktop app: Bots on a persistent cloud computer, with you
 
 Drafted 2026-10-22 with Vid, the day `vikix grok install` shipped (Grok Bot 0.75.0 on the dev machine). Kept honest like the other designs: what ships is deleted here, what changes is dated.
 
+> **2026-12-16: two products, and this is about one** (`plans/DESKTOP-1.0.md`, "Review of 2026-12-16"). *Grok Bot*, the desktop app below, is still no worker. *Grok Build* is xAI's terminal agent, and could be: it has [headless runs, resumed sessions and ACP](https://docs.grok.com/build/cli/headless-scripting), [hooks](https://docs.grok.com/build/features/hooks) with a `PreToolUse` that can block a command and Claude Code's hook files read as they are, [`CLAUDE.md` and `AGENTS.md`](https://docs.grok.com/build/features/project-rules) both read, and a [sandbox](https://docs.grok.com/build/features/sandbox) (Landlock, off by default). So it would be an adapter as Codex's is, much smaller: a row in `ADAPTERS`, its hook, its session's id, its sandbox as the mode. From its documentation only; neither installed nor tried here. To watch: its `PreToolUse` hook gets five seconds unless told otherwise, and lets the call through when it times out or crashes unless it says `"failClosed": true`, while `vikix agents touch` can hold a paused agent for minutes; and its sandbox leaves keys readable unless they are listed.
+>
+> Build it only if Vid would use it. The five steps below for Grok Bot: none before 1.0, and only if its trials earn them.
+
 ---
 
 ## What is there already

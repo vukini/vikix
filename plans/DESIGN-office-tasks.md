@@ -4,6 +4,8 @@ The Office shows agents; it should show the work. A task of its own, apart from 
 
 Drafted 2026-10-10 for TODO item 115, from Vid's brief ("Office task management, priorities and ergonomics"). *2026-10-14: phase 1 (task identity and metadata) shipped: `lib/tasks.py`, the arms `tasks`, `task`, `events` and `exited`, the snapshot's version 2, the Office's launch number and task record box, the MCP tool `tasks`, the release's `released`, the migration; the sections it built are cut to what changed. Phase 2 (attention and decisions) was implemented 2026-10-14, phase 3 (the queue) 2026-10-15, phase 4 (the Office redrawn) 2026-10-16; phases 5 and 6 remain.* Kept like the other designs: what ships is deleted from it, what changes is dated. Where the brief left a choice open, the choice made is marked *decided here*, for Vid to overturn.
 
+> **2026-12-16, shrunk** (`plans/DESKTOP-1.0.md`, "Review of 2026-12-16"). Of phases 5 and 6, recovery is what Desktop 1.0 needs: a worker ended by a crash, a reboot or a usage limit leaves a task that says so, keeps its changes and its conversation's id, and is never launched twice; with the crash and restart tests. Phase 5's `propose`, `--delegate` and parent and child: dropped (not built; the handover between providers came with Codex's integration, and was used once). What is built stays as it is; the queue and the priorities get nothing more (two tasks queued, one priority set in two months), and may be simplified if they cost upkeep.
+
 ---
 
 ## The problem

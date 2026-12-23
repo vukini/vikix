@@ -6,6 +6,8 @@ The longer plans of Vikix, one file each. The queue is `../TODO.md`, the pool `.
 
 **[Desktop 1.0 critical path](DESKTOP-1.0.md)** (2026-10-21) — overrides the order of optional TODOs: reliability/security and rollback; autonomous checked agents; personal-machine continuity; installation and 30-day validation. Excludes Vikix Cloud. Acceptance evidence is required before calling a phase complete.
 
+*2026-12-16:* the plans were reviewed against what Anthropic, OpenAI and xAI now ship; the evidence and a verdict a plan are in [Desktop 1.0's review](DESKTOP-1.0.md#review-of-2026-12-16), with a dated note in each design it touches: keep, shrink, park or drop. Nothing was deleted.
+
 ## Designs
 
 | File | Drafted | What it works out |

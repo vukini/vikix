@@ -4,6 +4,10 @@ Reach the Office from a phone: give an agent a task, answer whatever is holding 
 
 Drafted 2026-10-08 from Vid's discussion of [OpenClaw](DESIGN-openclaw.md). This replaces that proposal's phone gateway direction for TODO 13. Telegram is the chosen first channel. OpenClaw and Hermes are not dependencies: the existing agents do the thinking, and a small Vikix bridge carries questions, answers and controls. This is a design, not an installed feature.
 
+> **2026-12-16: try Remote Control before building this** (`plans/DESKTOP-1.0.md`, "Review of 2026-12-16"). Since this was drafted, Claude Code can be continued from its own phone app: `claude remote-control`, or `/remote-control` in a session, with nothing opened on the network; its permission prompts and questions are forwarded and wait for an answer, and the phone can be told when one comes. That is this design's step 1 for one provider, and most of 3. It also has [channels](https://code.claude.com/docs/en/channels), Telegram among them, as a research preview. So: a week of real desks with it, then a list here of what was missing.
+>
+> To find out in that week: whether a session at a desk, its hooks and `vikix agent --confine` all hold with it on; what a worker waiting in `vikix agents ask` looks like from the phone (an answer typed there is a message to the agent, not the decision's record); what happens when the lid closes; whether a new desk can be started from there. Expected to be missing: Codex (its documented phone hosts are macOS and Windows), the other agents, and one list of everything that needs you. If that list is all that is missed, a notification that says it may be enough. The choice of Telegram below stands for whatever is then built.
+
 ## What Vid has decided
 
 - Phone access is the reason for the work. Adding another terminal agent is outside this design.

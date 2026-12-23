@@ -4,6 +4,8 @@ Your laptops, your desktop and your phones as one Vikix: a private network betwe
 
 Drafted 2026-10-04 for TODO items 16 to 19, with the AI desktop (`ai-desktop.md`) and the Hermes gateway (TODO 13) as the things that need it. Kept honest like the other designs: what ships is deleted here, what changes is dated.
 
+> **2026-12-16** (`plans/DESKTOP-1.0.md`, "Review of 2026-12-16"): keep Tailscale and the export, the export as TODO 102's file rather than a tar of its own. `vikix machines` is `vikix nodes` now (`DESIGN-cloud.md`'s note). `vikix agent --on NAME`, and the Hermes gateway in the requirements: drop; `vikix node shell` and an agent started there do the first.
+
 ---
 
 ## The problem

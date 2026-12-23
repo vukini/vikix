@@ -569,7 +569,7 @@ cmd_update() {
   # point into this checkout, and what the doctor finds. The first two are
   # the update's own doing, so they fail it; the doctor's findings can be
   # older than the update, so they are said, counted, and left to it.
-  # DESIGN-dependable.md 1 and 5; Desktop 1.0's gate A.
+  # DESIGN-dependable.md 1 and 5; Desktop 1.0's Trusted desktop.
   update_check() {
     local image="$HOME/.local/bin/stumpwm" bad=0 links=0 l out found n
     if [ "$DRY_RUN" = 1 ]; then
