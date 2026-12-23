@@ -759,14 +759,15 @@ def release_check(common, folder):
     """For .claude/release, before it changes anything: the desk's open
     tasks' acceptances against the desk as it stands. (code, words): 0 an
     acceptance holds, 3 there is none (the release is on the releaser's
-    word, as before), 1 the desk changed since the user accepted it."""
+    word, as before), 5 the desk changed since the user accepted it (never
+    1, which is how this file ends when it breaks)."""
     H = handoff_module()
     now = H.observe(folder)
     code, said = 3, ""
     for t in tasks_of_desk(H.desk_id(common, folder), open_only=True):
         state, words = accepted_state(t, now)
         if state == "changed":
-            return 1, words
+            return 5, words
         if state in ("holds", "unknown"):
             code, said = 0, words + f" by {accepted(t)['by']}"
     return code, said
@@ -1376,7 +1377,7 @@ if __name__ == "__main__":
     #   python3 lib/tasks.py accepted COMMON FOLDER
     # says whether the user's acceptance of the desk's task is for the commit
     # there now: 0 it is (the words say which), 3 nobody accepted a commit,
-    # 1 the desk changed since (the words say how).
+    # 5 the desk changed since (the words say how).
     #   python3 lib/tasks.py carried COMMON FOLDER OLD NEW
     # moves an acceptance of OLD to NEW, after the release's own rebase.
     if len(sys.argv) == 4 and sys.argv[1] == "accepted":

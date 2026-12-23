@@ -153,7 +153,9 @@ if [ -f "$wt/lib/tasks.py" ]; then
   said=$(python3 "$wt/lib/tasks.py" accepted "$common" "$wt" 2>/dev/null); code=$?
   case $code in
     0) say "the Office has it $said" ;;
-    1) die "$said: your acceptance in the Office was for that commit. Nothing done: Vid accepts it again there (y, or vikix agents office --accept $wt), then release" ;;
+    5) die "$said: your acceptance in the Office was for that commit. Nothing done: Vid accepts it again there (y, or vikix agents office --accept $wt), then release" ;;
+    3) ;;
+    *) say "whether the Office has an acceptance for $topic couldn't be read (lib/tasks.py ended $code): releasing without it" ;;
   esac
 fi
 

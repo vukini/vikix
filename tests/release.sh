@@ -290,6 +290,14 @@ check "a rebase at the desk, not the release's own, asks again: $code $out" \
 topic uf file-uf "from uf"; record uf "UF, never accepted"
 out=$(release uf "UF") && code=0 || code=$?
 check "no acceptance on record: released as before: $code" bash -c "[ $code = 0 ] && ! grep -q 'the Office has it' <<<\"\$1\"" _ "$out"
+# The check itself breaking is said, and is no refusal: only its own word that the desk changed is.
+topic ug file-ug "from ug"; record ug "UG"
+printf 'raise SystemExit(1)\n' > "$t/vikix-ug/lib/tasks.py"; git -C "$t/vikix-ug" commit -q -am "ug: a tasks.py that breaks"
+out=$(release ug "UG" --plain --keep) && code=0 || code=$?
+check "a check that broke is said and doesn't pass for a changed desk: $code $out" \
+  bash -c "[ $code = 0 ] && grep -q \"acceptance for ug couldn't be read (lib/tasks.py ended 1): releasing without it\" <<<\"\$1\"" _ "$out"
+git -C "$r" revert --no-edit HEAD >/dev/null 2>&1   # main's lib/tasks.py back, for the releases after this
+git -C "$r" worktree remove --force "$t/vikix-ug" 2>/dev/null; git -C "$r" branch -q -D ug 2>/dev/null
 git -C "$r" worktree remove --force "$t/vikix-ud" 2>/dev/null; git -C "$r" branch -q -D ud 2>/dev/null
 
 topic g file-g "from g"; echo more >> "$t/vikix-g/file-g"
