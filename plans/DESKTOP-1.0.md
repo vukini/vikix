@@ -97,6 +97,10 @@ Dependencies: none. This gate comes before increasing unattended agent autonomy.
 
 Left out by it: agents proposing tasks, graph revisions and downstream invalidation, learning proposals. The dogfood item below stays as the proof of all four.
 
+*Evidence 2026-12-17 (item 1, strict checks):* in, 0.72.168; the note is under *Trusted desktop*, "Release tests that fail safely".
+
+*Evidence 2026-12-23 (item 2, an approval tied to a commit):* the user's acceptance of a review keeps the desk's commit (`accept`, `accepted_state` in `lib/tasks.py`), and files uncommitted are refused. A commit or an edit after it: the Office's item is the review again with no Release, the Office's Release refuses, the worker's *finished* goes back to *needs review*, and `.claude/release` refuses with nothing changed, whoever runs it. The release's own rebase onto a main that moved carries the acceptance (the same change, tested before it merges); a rebase at the desk does not. The plan's yes (`gate = "me"`) is to the desk's commit too: an early one says *changed since your yes* and asks again. `tests/tasks.sh` (`decisions.py`), `tests/release.sh`, `tests/plan.sh`. What it is not: a release of a desk nobody accepted still goes on the releaser's word (Vid's "release it" in a chat is not in any record), so an unattended release is not yet *required* to have an acceptance; and it is a record against a slip, not a lock: an unconfined agent can write the record. Whether a release without an acceptance should be refused is Vid's to decide. Not yet seen: a real desk accepted, changed and refused on the dev machine.
+
 - [ ] Finish Office TODO 115 phases 5–6: proposals and provider handoffs, crash recovery, complete task history and comprehensive tests.
 - [ ] Implement TODO 119's versioned task contracts and executable acceptance gates with immutable evidence; reject weak/skipped checks.
 - [ ] Record durable attempts, dependency edges, bounded retries and invalidation of affected downstream work.

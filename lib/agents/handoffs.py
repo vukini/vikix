@@ -372,7 +372,10 @@ def task_moved(folder, rec, data, by, new=False):
             task_launch(tid, at[0]["agent"], by, "handoff --task", numbered=False)
     try:
         if "status" in data:
-            T.handoff_move(tid, data["status"], by, rec.get("handoff") or {})
+            # The desk as it stands, for a task the user accepted: finished said
+            # of another commit asks for the review again (accepted_state).
+            now = handoff_module().observe(folder) if T.accepted(T.load(tid)) else None
+            T.handoff_move(tid, data["status"], by, rec.get("handoff") or {}, now)
         elif any(k in data for k in ("summary", "next", "estimate", "acceptance", "done", "defect", "defect_done",
                                      "review", "review_done", "decided")):
             T.set_handoff(tid, rec.get("handoff") or {}, by)

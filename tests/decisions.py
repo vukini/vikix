@@ -183,6 +183,98 @@ class Decisions(unittest.TestCase):
         office.review_action(api, '/test/repo', True)
         self.assertEqual(T.load(third['id'])['status']['value'], 'ready for release')
 
+    def test_an_acceptance_belongs_to_one_commit(self):
+        """What the user accepts is the desk's commit: kept with the status,
+        it holds while the desk stands there, and a commit or an edit after
+        it asks again: the item is the review again with no Release, Release
+        refuses, the worker's finished asks for the review, and accepting
+        again binds the commit there now. Files uncommitted are refused: a
+        commit is accepted. The worker's own finished is nobody's acceptance."""
+        from types import SimpleNamespace
+        one = {'commit': 'a' * 40, 'fingerprint': 'f0', 'dirty': 0, 'branch': 'test'}
+        two = dict(one, commit='b' * 40)
+        seen = {'now': one}
+        T.move(self.tid, 'needs review', 'codex 42')
+        rec = {'task': {'id': self.tid}, 'desk': {'branch': 'test', 'tests': 'off'}, 'checks': []}
+        folder = Path(self.temp.name, 'desk'); (folder / '.claude').mkdir(parents=True)
+        (folder / '.claude' / 'release').write_text('# stand-in')
+        opened = []
+        api = SimpleNamespace(by_me=lambda: ('user', None), common_of=lambda _: '/repo/.git',
+                              desk_for=lambda _: (str(folder), rec), tasks_module=lambda: T,
+                              handoff_module=lambda: SimpleNamespace(observe=lambda _: seen['now'], freshness=lambda *_: 'fresh'),
+                              handoff_apply=lambda f, data, by: T.handoff_move(self.tid, data['status'], by, None, seen['now']),
+                              release_conflicts=lambda _: None, open_terminal=lambda *a: opened.append(a))
+        # Uncommitted files: nothing is accepted.
+        seen['now'] = dict(one, dirty=2, fingerprint='f2')
+        with self.assertRaisesRegex(ValueError, '2 files at the desk are not committed: what you accept is a commit'):
+            office.review_action(api, str(folder), True)
+        self.assertEqual(T.load(self.tid)['status']['value'], 'needs review')
+        seen['now'] = one
+        office.review_action(api, str(folder), True)
+        t = T.load(self.tid)
+        self.assertEqual((t['status']['value'], t['status']['accepted']['commit'], t['status']['accepted']['by']),
+                         ('ready for release', 'a' * 40, 'user'))
+        self.assertEqual([(e['kind'], e['data'].get('commit')) for e in T.events_read(task=self.tid, limit=1)], [('accepted', 'a' * 12)])
+        self.assertEqual(T.accepted_state(t, one), ('holds', 'accepted at aaaaaaa'))
+        self.assertIn('Accepted: at aaaaaaa (user, ', T.render(t))
+        # It holds: the row says the commit, Release is offered and opens.
+        row = {'id': str(folder), 'task_record': t, 'agents': [], 'release': '', 'accepted': {'state': 'holds', 'words': 'accepted at aaaaaaa'}}
+        snap = {'tasks': [t], 'desks': [row], 'live_known': True}
+        self.assertEqual(office.board_row(t, row, 5000, {})['state'], 'accepted at aaaaaaa, not yet released')
+        self.assertEqual([(i['kind'], i['actions']) for i in office.attention(snap, now=5000)], [('release', ['release', 'go'])])
+        with self.assertRaisesRegex(ValueError, 'no longer waiting for review'):
+            office.review_action(api, str(folder), True)
+        office.release_action(api, str(folder), 'summary')
+        self.assertEqual(len(opened), 1)
+        # A commit after it: changed, in words; the item is the review again, Release refuses.
+        seen['now'] = two
+        state, words = T.accepted_state(t, two)
+        self.assertEqual((state, words), ('changed', 'accepted at aaaaaaa, the desk is at bbbbbbb now'))
+        self.assertEqual(T.accepted_state(t, dict(one, fingerprint='f9', dirty=1)),
+                         ('changed', 'accepted at aaaaaaa, with uncommitted changes since'))
+        self.assertEqual(T.accepted_state(t, {})[0], 'unknown')
+        row['accepted'] = {'state': state, 'words': words}
+        self.assertEqual([(i['kind'], i['why'], i['actions']) for i in office.attention(snap, now=5000)],
+                         [('review', 'accepted at aaaaaaa, the desk is at bbbbbbb now: accept it again, or send it back', ['accept', 'back', 'go', 'tell'])])
+        self.assertEqual(office.board_row(t, row, 5000, {})['state'],
+                         'accepted at aaaaaaa, the desk is at bbbbbbb now: accept it again, or send it back')
+        with self.assertRaisesRegex(ValueError, 'accepted at aaaaaaa, the desk is at bbbbbbb now: accept it again first'):
+            office.release_action(api, str(folder), 'summary')
+        self.assertEqual(len(opened), 1)
+        # Accepted again, from ready for release: the commit there now, nothing moved.
+        office.review_action(api, str(folder), True)
+        t = T.load(self.tid)
+        self.assertEqual((t['status']['value'], t['status']['accepted']['commit']), ('ready for release', 'b' * 40))
+        self.assertEqual(T.accepted_state(t, two)[0], 'holds')
+        # The worker's finished after another commit: the review is asked again, and the acceptance is gone with the status.
+        T.handoff_move(self.tid, 'finished', 'codex 42', None, two)
+        self.assertEqual(T.load(self.tid)['status']['value'], 'ready for release')
+        T.handoff_move(self.tid, 'finished', 'codex 42', None, one)
+        t = T.load(self.tid)
+        self.assertEqual((t['status']['value'], t['status']['reason']),
+                         ('needs review', 'accepted at bbbbbbb, the desk is at aaaaaaa now: your acceptance was for that commit'))
+        self.assertIsNone(T.accepted(t))
+        self.assertEqual(T.events_read(task=self.tid, limit=1)[0]['kind'], 'review asked')
+        # The worker's own finished makes it ready, accepted by nobody: said so, and yours to accept.
+        T.move(self.tid, 'running', 'codex 42'); T.handoff_move(self.tid, 'finished', 'codex 42', None, one)
+        t = T.load(self.tid)
+        self.assertEqual((t['status']['value'], T.accepted(t), T.accepted_state(t, one)), ('ready for release', None, ('none', '')))
+        row = {'id': str(folder), 'task_record': t, 'agents': [], 'release': '', 'accepted': {'state': 'none', 'words': ''}}
+        self.assertEqual(office.board_row(t, row, 5000, {})['state'], "finished on the worker's word, not yet released")
+        seen['now'] = one
+        office.review_action(api, str(folder), True)
+        self.assertEqual(T.accepted(T.load(self.tid))['commit'], 'a' * 40)
+        # Only the release's own rebase carries it, and only from the commit accepted.
+        self.assertFalse(T.accepted_carry(self.tid, 'c' * 40, 'd' * 40))
+        self.assertTrue(T.accepted_carry(self.tid, 'a' * 40, 'd' * 40))
+        bound = T.accepted(T.load(self.tid))
+        self.assertEqual((bound['commit'], bound['carried']['from'], bound['by']), ('d' * 40, 'a' * 40, 'user'))
+        self.assertEqual(T.events_read(task=self.tid, limit=1)[0]['kind'], 'carried')
+        # An agent accepts nothing.
+        api.by_me = lambda: ('codex 42', {'pid': 42})
+        with self.assertRaisesRegex(ValueError, 'only the user'):
+            office.review_action(api, str(folder), True)
+
     def test_validation_and_user_only(self):
         for kw in ({'recommended': 'missing'}, {'choices': [{'label': 'a'}, {'label': 'a'}]},
                    {'choices': [{'label': 'x', 'surprise': True}]}, {'blocks': 'false'},

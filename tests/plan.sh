@@ -271,18 +271,31 @@ round >/dev/null
 check "and says it once" bash -c '[ "$(grep -c "needs you" "$1")" = 2 ]' _ "$NOTIFIED"
 # The user hands the task in; the tests pass; the chain goes on to its release, held for the yes.
 rm -f "$TESTER_FAIL"
-echo "middle, fixed" > "$t/src/book-part-one/middle.md"; git -C "$t/src/book-part-one" commit -q -am fixed
+# A yes is to the desk as it stands: one given now, before the fix is committed, is for
+# this commit, and asks again once the desk has another. A desk not made yet, or one with
+# files uncommitted, has nothing to say yes to.
+early=$(git -C "$t/src/book-part-one" rev-parse --short=7 HEAD)
+out=$(agents plan release part-one)
+check "a yes names the commit it is for: $out" grep -q "yes to the release of part-one (plan book) as it stands, at $early: .*a commit after this asks again" <<<"$out"
+out=$(agents plan release cover 2>&1) || true
+check "a desk not made yet has nothing to say yes to: $out" grep -q 'cover has no desk yet: there is nothing to say yes to' <<<"$out"
+echo "middle, fixed" > "$t/src/book-part-one/middle.md"
+out=$(agents plan release part-one 2>&1) || true
+check "nor has one with files uncommitted: $out" grep -q 'part-one has 1 file not committed: a yes is to a commit' <<<"$out"
+git -C "$t/src/book-part-one" commit -q -am fixed
+late=$(git -C "$t/src/book-part-one" rev-parse --short=7 HEAD)
 agents handoff set --desk part-one --status finished >/dev/null
 round >/dev/null
 # The handoff retains earlier passing checks. Wait for this round's release
 # gate itself, rather than matching an older "tests passed" inbox entry.
 for _ in $(seq 1 60); do
   out=$(round)
-  grep -q 'needs you: part-one: ready to release:' <<<"$out" && break
+  grep -q 'needs you: part-one: ready to release' <<<"$out" && break
   sleep 0.25
 done
-check "the chain's end is held for the yes (gate me): $out" grep -q 'needs you: part-one: ready to release: vikix agents plan release part-one is your yes' <<<"$out"
-check "the status says so" grep -q 'ready to release: your yes' <<<"$(agents plan status book)"
+check "the chain's end is held for the yes (gate me), the early one being for another commit: $out" \
+  grep -q "needs you: part-one: ready to release, changed since your yes ($early then, $late now): vikix agents plan release part-one is your yes" <<<"$out"
+check "the status says so" grep -q 'ready to release: your yes again, it changed' <<<"$(agents plan status book)"
 check "nothing released yet" test ! -f "$RELEASES_LOG"
 out=$(agents plan release part-one)
 check "the yes: $out" grep -q 'yes to the release of part-one (plan book)' <<<"$out"

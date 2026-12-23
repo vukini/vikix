@@ -301,7 +301,13 @@ def attention(snapshot, now=None, quiet=20):
         # releases); the Releases box and the task's row say where it is.
         terminal = row.get('attention')
         releasing = bool(row.get('release')) and terminal not in ('gup', 'close')
-        if (state == 'ready for release' and not releasing) or terminal in ('gup', 'close'):
+        # The desk changed after you accepted it: the acceptance was for that
+        # commit, so the item is the review again, and no Release is offered.
+        changed = state == 'ready for release' and (row.get('accepted') or {}).get('state') == 'changed'
+        if changed and not releasing and terminal not in ('gup', 'close'):
+            add('review', task, row, row['accepted']['words'] + ': accept it again, or send it back', status_at,
+                actions=['accept', 'back', 'go', 'tell'])
+        elif (state == 'ready for release' and not releasing) or terminal in ('gup', 'close'):
             # A branch that can't go on top of the project's own (the row's
             # conflicts, from merge-tree) gets no Release button: the rebase
             # at the desk comes first, and the item says where.
@@ -448,10 +454,17 @@ def board_row(task, desk, now, queue_rows):
     elif state == 'ready for release':
         section = 'Completed'
         # Under release: the step the release is at, from the desk's row.
+        # Whose word made it ready, and for which commit: yours (accepted at
+        # a commit; plain accepted from before 2026-12-23), or the worker's
+        # finished, which nobody accepted. Changed since: it asks again.
+        acc = desk.get('accepted') or {}
+        yours = acc.get('words') if acc.get('state') in ('holds', 'unknown') else \
+            'accepted' if (task.get('status') or {}).get('by') == 'user' else "finished on the worker's word"
         words = (f"under release: {desk['release']}" if desk.get('release')
-                 else f"accepted, {desk['no_release']}: {no_release_words(desk['no_release'])}" if desk.get('no_release')
-                 else f"accepted, {desk['conflicts']}: rebase at the desk first" if desk.get('conflicts')
-                 else 'accepted, not yet released')
+                 else f"{acc['words']}: accept it again, or send it back" if acc.get('state') == 'changed'
+                 else f"{yours}, {desk['no_release']}: {no_release_words(desk['no_release'])}" if desk.get('no_release')
+                 else f"{yours}, {desk['conflicts']}: rebase at the desk first" if desk.get('conflicts')
+                 else f"{yours}, not yet released")
         line = f"{head} · {place} · {words} · {title}"
     elif state in ('completed', 'cancelled'):
         section = 'Completed'
@@ -1010,6 +1023,11 @@ def snapshot(api, include_queue=True):
         # observed, with where it was read and how sure. {} for a desk with no task record.
         task = tasks.get(((row.get('task') or {}).get('id') or ''), {})
         row['task_record'] = task
+        # What you accepted of a task ready for release, against the desk as
+        # it stands: none (the worker's word made it ready), holds, changed
+        # (a commit or an edit since: the Office asks again, Release refuses).
+        acc_state, acc_words = api.tasks_module().accepted_state(task, row.get('now') or {}) if task else ('none', '')
+        row['accepted'] = {'state': acc_state, 'words': acc_words}
         row['worker_state'] = T.worker_state(row['agents'][0] if row['agents'] else None, task) if task else {}
         if task and not live_known:
             row['worker_state'] = {'state': 'unknown', 'source': 'discovery unavailable', 'sure': 'unknown'}
@@ -1567,6 +1585,12 @@ def release_action(api, folder, summary):
         raise ValueError(f"{road}: {no_release_words(road)} (the Office's Done, or vikix agents task done ID)")
     if not summary:
         raise ValueError('a release needs a summary: what it brings, in a line')
+    T = api.tasks_module()
+    task = T.load((rec.get('task') or {}).get('id', ''))
+    if task and T.accepted(task):
+        state, words = T.accepted_state(task, api.handoff_module().observe(folder))
+        if state == 'changed':
+            raise ValueError(f"{words}: accept it again first (y), or send it back")
     script = os.path.join(folder, '.claude', 'release')
     branch = rec['desk']['branch']
     found = api.release_conflicts(folder)
@@ -1608,14 +1632,29 @@ def review_action(api, folder, accept, text=''):
     folder, rec = api.desk_for([folder])
     T = api.tasks_module()
     task = T.load((rec or {}).get('task', {}).get('id', ''))
-    if not task or task['status']['value'] != 'needs review':
+    state = (task or {}).get('status', {}).get('value')
+    now = api.handoff_module().observe(folder)
+    # A task ready for release is accepted too, where no acceptance speaks
+    # for the desk as it is: the worker's own finished made it ready, or the
+    # desk changed after you accepted it.
+    again = bool(accept and state == 'ready for release' and T.accepted_state(task, now)[0] != 'holds')
+    if state != 'needs review' and not again:
         raise ValueError('this task is no longer waiting for review; refresh first')
     if accept:
         checks = rec.get('checks') or []
         latest = checks[-1] if checks else {}
-        if rec['desk'].get('tests') != 'off' and (not latest.get('ok') or latest.get('skipped') or api.handoff_module().freshness(latest, api.handoff_module().observe(folder)) != 'fresh'):
+        if rec['desk'].get('tests') != 'off' and (not latest.get('ok') or latest.get('skipped') or api.handoff_module().freshness(latest, now) != 'fresh'):
             raise ValueError('run the tests on the current code before accepting the review')
+        # What is accepted is a commit: with files uncommitted, the commit
+        # that takes them in would be another one, and ask again.
+        if now.get('commit') and now.get('dirty'):
+            raise ValueError(f"{now['dirty']} file{'s' if now['dirty'] != 1 else ''} at the desk {'are' if now['dirty'] != 1 else 'is'} not committed: "
+                             'what you accept is a commit, so the worker commits first (Tell, or send it back)')
+        # The acceptance first, bound to the commit there now; the handoff's
+        # finished after it finds the task ready already and moves nothing.
+        T.accept(task['id'], by, now, 'Review accepted by the user')
         api.handoff_apply(folder, {'status': 'finished', 'next': 'Review accepted by the user; ready for release.'}, by)
+        at = f" at {now['commit'][:7]}" if now.get('commit') else ''
         # A desk that is no repository has nothing to release: its work (notes,
         # a review) is in place already, so the accepted task is done here,
         # instead of waiting for a Release that could only fail.
@@ -1623,7 +1662,7 @@ def review_action(api, folder, accept, text=''):
             T.move(task['id'], 'completed', by, f"done without a release: {NO_RELEASE_REPOSITORY}", kind='completed', done=True)
             print('Review accepted; nothing to release at this desk, so the task is done.')
         else:
-            print('Review accepted; ready for release.')
+            print(f'Review accepted{at}; ready for release. A commit after it asks you again.' if at else 'Review accepted; ready for release.')
     else:
         text = T.clean(text, 'review feedback').strip()
         if not text:

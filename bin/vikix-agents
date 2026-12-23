@@ -344,7 +344,7 @@
                        ID is the task's, or a desk's name for the desk's
                        task
   vikix agents office --answer ID TEXT  answer a decision (the user's action)
-  vikix agents office --accept DESK  accept a review after fresh passing tests
+  vikix agents office --accept DESK  accept a review after fresh passing tests, at the desk's commit: a commit after it asks again
   vikix agents office --back DESK TEXT  send a review back with feedback
   vikix agents office --release DESK TEXT  open its release in a terminal
   vikix agents office --done DESK [WHY]  complete its accepted task without a release
@@ -563,8 +563,11 @@
                        the runner ends; the workers at work carry on.
                        plan run FILE carries on from where it stands
   vikix agents plan release DESK
-                       your yes to the desk's release, when the plan's gate is me.
-                       Also tries again after a release that failed
+                       your yes to the desk's release, when the plan's gate is me:
+                       to the desk as it stands, so a commit after it asks
+                       again, and a desk not made yet or with files
+                       uncommitted is refused. Also tries again after a
+                       release that failed
   vikix agents plan log PLAN
                        what the runner did, in order
   vikix agents dismiss DESK | --menu

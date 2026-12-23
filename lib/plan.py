@@ -608,6 +608,19 @@ def before_met(plan, task, views):
     return not waiting, waiting
 
 
+def yes_holds(yes, v):
+    """Whether the user's YES to a desk's release (the note's: {at, commit})
+    is for the desk V as it stands: a yes belongs to the commit it was
+    given at, so a commit after it asks again. (holds, words when not)."""
+    if not yes:
+        return False, ""
+    was = yes.get("commit", "") if isinstance(yes, dict) else ""   # a yes from before 2026-12-23 names no commit
+    now = (v.get("now") or {}).get("commit", "")
+    if was and was == now:
+        return True, ""
+    return False, f"changed since your yes ({was[:7] or 'which named no commit'} then, {now[:7] or '?'} now)"
+
+
 def release_line(task):
     """What the release says the desk brings: the task's release line, else
     the first sentence of its words."""
@@ -672,7 +685,7 @@ def plan_view(api, plan, note, now=None):
                     v["needs"] = (f"{topic}: {t['name']} is in, but {who} sits at the desk again: "
                                   f"{'its release' if last else 'the next task'} waits until the desk is free "
                                   f"(vikix agents dismiss {api.short(v['folder'])})"
-                                  + (f"; vikix agents plan release {topic} is your yes" if last and plan["gate"] == "me" and topic not in yes else ""))
+                                  + (f"; vikix agents plan release {topic} is your yes" if last and plan["gate"] == "me" and not yes_holds(yes.get(topic), v)[0] else ""))
                     v["line"] = f"{t['name']} is in; waits for {who} to leave the desk"
                 elif v["agents"]:
                     running += 1
@@ -717,9 +730,13 @@ def plan_view(api, plan, note, now=None):
             if not os.access(script, os.X_OK):
                 v["needs"] = f"{topic}: its work is in and handed in; no .claude/release in {plan['project']}: merge its branch and close the desk yourself"
                 v["line"], v["act"] = "ready: merge it yourself", None
-            elif plan["gate"] == "me" and topic not in yes:
-                v["needs"] = f"{topic}: ready to release: vikix agents plan release {topic} is your yes"
-                v["line"], v["act"] = "ready to release: your yes", None
+            elif plan["gate"] == "me" and not yes_holds(yes.get(topic), v)[0]:
+                # A yes is for the commit it was given at: one given before
+                # the desk's last commit says so, and asks again.
+                again = yes_holds(yes.get(topic), v)[1]
+                v["needs"] = (f"{topic}: ready to release" + (f", {again}" if again else "")
+                              + f": vikix agents plan release {topic} is your yes")
+                v["line"], v["act"] = "ready to release: your yes" + (" again, it changed" if again else ""), None
     for v in views.values():
         if v["needs"]:
             needs.append(v["needs"])
@@ -1262,13 +1279,26 @@ def main(api, argv):
                 continue
             hit = next((d for d in plan["desks"] if d == topic or topic.endswith("-" + d)), None)
             if hit:
+                # The yes is to the desk as it stands: its commit, with nothing
+                # uncommitted. A desk not made yet, or with files uncommitted,
+                # has nothing to say yes to.
+                project, own, top, common = resolve(api, plan)
+                folder = desk_folder(top, hit)
+                seen = api.handoff_module().observe(folder) if os.path.isdir(folder) else {}
+                if not seen.get("commit"):
+                    raise PlanError(f"{hit} has no desk yet: there is nothing to say yes to; the plan asks when its work is in")
+                if seen.get("dirty"):
+                    raise PlanError(f"{hit} has {seen['dirty']} file{'s' if seen['dirty'] != 1 else ''} not committed: "
+                                    "a yes is to a commit; the worker commits first")
+
                 def change(x):
-                    x.setdefault("yes", {})[hit] = int(time.time())
+                    x.setdefault("yes", {})[hit] = {"at": int(time.time()), "commit": seen["commit"]}
                     x.get("releases", {}).pop(hit, None)
                     x.get("failed", {}).pop(hit, None)
                     x["told"] = {k: v for k, v in x.get("told", {}).items() if not k.startswith("needs:" + hit + ":")}
                 note_change(n["id"], change)
-                print(f"yes to the release of {hit} (plan {n['name']}): it goes once the desk's last task is in"
+                print(f"yes to the release of {hit} (plan {n['name']}) as it stands, at {seen['commit'][:7]}: "
+                      "it goes once the desk's last task is in, and a commit after this asks again"
                       + ("" if alive(n.get("pid")) else f"; the runner isn't running: vikix agents plan run {api.short(n['file'])}"))
                 return 0
         raise PlanError(f"no plan has a desk called {topic} (vikix agents plan status names them)")

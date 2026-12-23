@@ -19,7 +19,10 @@
 #   release that died is cleared; none left when they have landed. With an
 #   origin, a main behind it (a release made elsewhere) is refused with
 #   nothing changed, and goes once pulled; an origin that can't be reached
-#   is said, and the release goes on.
+#   is said, and the release goes on. What the user accepted in the Office
+#   is one commit: a commit after it is refused with nothing changed until
+#   accepted again, the release's own rebase carries the acceptance, a
+#   rebase at the desk doesn't, and a desk nobody accepted goes as before.
 #
 # In a made-up repository: git only, no network (the origin is a folder).
 
@@ -224,6 +227,71 @@ out=$(release tn "N again" --tests none) && code=0 || code=$?
 check "--tests none as typed: $code" bash -c "[ $code != 0 ] && grep -q \"nothing main hasn't\" <<<\"\$1\"" _ "$out"
 for x in tg tk tl tm tn; do git -C "$r" worktree remove --force "$t/vikix-$x" 2>/dev/null; git -C "$r" branch -q -D "$x" 2>/dev/null; done
 
+# --- What was accepted is one commit ------------------------------------------------------
+# The user's acceptance in the Office keeps the commit it was for: a release of
+# that commit says so; a commit after it is refused with nothing changed, until
+# it is accepted again; the release's own rebase onto a main that moved carries
+# the acceptance along, and nobody else's does.
+accept() {   # accept TOPIC: the user's acceptance of TOPIC's task, at its worktree's commit now
+  python3 -B -c 'import sys; sys.path.insert(0, sys.argv[1]); import handoff as H; import tasks as T
+tid = H.load(H.desk_id(sys.argv[2], sys.argv[3]))["task"]["id"]
+if T.load(tid)["status"]["value"] == "ready": T.move(tid, "running", "user"); T.move(tid, "needs review", "claude 7")
+T.accept(tid, "user", H.observe(sys.argv[3]), "Review accepted by the user")' "$r/lib" "$r/.git" "$t/vikix-$1" >/dev/null
+}
+accepted_of() {   # accepted_of TASK-TEXT: the task's status as JSON
+  python3 -B -c 'import json, sys; sys.path.insert(0, sys.argv[1]); import tasks as T
+print(json.dumps([t for t in T.all_tasks() if t["text"] == sys.argv[2]][0]["status"]))' "$r/lib" "$1"
+}
+topic ua file-ua "from ua"; record ua "UA, accepted"; accept ua
+at=$(git -C "$t/vikix-ua" rev-parse --short=7 HEAD)
+printf 'more\n' >> "$t/vikix-ua/file-ua"; git -C "$t/vikix-ua" commit -q -am "ua: more, after the acceptance"
+now=$(git -C "$t/vikix-ua" rev-parse --short=7 HEAD)
+before=$(state)
+out=$(release ua "UA") && code=0 || code=$?
+check "a commit after the acceptance is refused, naming both commits: $code $out" \
+  bash -c "[ $code != 0 ] && grep -q 'accepted at $at, the desk is at $now now: your acceptance in the Office was for that commit. Nothing done' <<<\"\$1\"" _ "$out"
+check "with nothing changed, and no test run: $(state)" bash -c "[ '$(state)' = '$before' ] && [ ! -e '$t/vikix-ua/.git-test-calls' ] && [ -d '$t/vikix-ua' ]"
+accept ua
+out=$(release ua "UA") && code=0 || code=$?
+check "accepted again at the commit there now, it is released, saying whose word it has: $code $out" \
+  bash -c "[ $code = 0 ] && grep -q ':: the Office has it accepted at $now by user' <<<\"\$1\"" _ "$out"
+check "the released event keeps the commit that was accepted" python3 -B -c '
+import sys; sys.path.insert(0, sys.argv[1]); import tasks as T
+t = [t for t in T.all_tasks() if t["text"] == "UA, accepted"][0]
+e = [e for e in T.events_read(task=t["id"]) if e["kind"] == "released"][0]
+assert e["data"]["accepted"].startswith(sys.argv[2]), e' "$r/lib" "$now"
+# main moves on under an accepted desk: the release rebases it, and the acceptance goes with it.
+topic ub file-ub "from ub"; record ub "UB, accepted"; accept ub
+topic uc file-uc "from uc"; release uc "UC" >/dev/null
+at=$(git -C "$t/vikix-ub" rev-parse HEAD)
+# The tests are made to fail by what they say (says and exits are ignored files: one called fail would be uncommitted work).
+printf 'FAIL: made to\nFAILED: made\n' > "$t/vikix-ub/says"; echo 1 > "$t/vikix-ub/exits"
+out=$(release ub "UB") && code=0 || code=$?
+moved=$(git -C "$t/vikix-ub" rev-parse HEAD)
+check "its tests fail after the release's rebase: nothing merged, the branch on the new main: $code" \
+  bash -c "[ $code != 0 ] && grep -q 'main has moved on' <<<\"\$1\" && grep -q 'the tests failed' <<<\"\$1\" && [ '$at' != '$moved' ]" _ "$out"
+st=$(accepted_of "UB, accepted")
+check "the acceptance was carried to the rebased commit, by the release, and says from where: $st" python3 -c 'import json, sys
+a = json.loads(sys.argv[1])["accepted"]
+assert a["commit"] == sys.argv[2] and a["carried"]["from"] == sys.argv[3] and a["carried"]["by"] == "release" and a["by"] == "user", a' "$st" "$moved" "$at"
+rm -f "$t/vikix-ub/says" "$t/vikix-ub/exits"
+out=$(release ub "UB") && code=0 || code=$?
+check "so the release goes when its tests pass, with no second acceptance: $code $out" \
+  bash -c "[ $code = 0 ] && grep -q 'the Office has it accepted at ${moved:0:7} by user' <<<\"\$1\"" _ "$out"
+# A rebase by anyone else is a change like any other.
+topic ud file-ud "from ud"; record ud "UD, accepted"; accept ud
+topic ue file-ue "from ue"; release ue "UE" >/dev/null
+git -C "$t/vikix-ud" rebase -q main
+before=$(state)
+out=$(release ud "UD") && code=0 || code=$?
+check "a rebase at the desk, not the release's own, asks again: $code $out" \
+  bash -c "[ $code != 0 ] && grep -q 'your acceptance in the Office was for that commit' <<<\"\$1\" && [ '$(state)' = '$before' ]" _ "$out"
+# A desk nobody accepted is released on the releaser's word, as before, and says nothing of the Office.
+topic uf file-uf "from uf"; record uf "UF, never accepted"
+out=$(release uf "UF") && code=0 || code=$?
+check "no acceptance on record: released as before: $code" bash -c "[ $code = 0 ] && ! grep -q 'the Office has it' <<<\"\$1\"" _ "$out"
+git -C "$r" worktree remove --force "$t/vikix-ud" 2>/dev/null; git -C "$r" branch -q -D ud 2>/dev/null
+
 topic g file-g "from g"; echo more >> "$t/vikix-g/file-g"
 before=$(state)
 out=$(release g "G") && code=0 || code=$?
@@ -330,5 +398,5 @@ out=$(release y "Y") && code=0 || code=$?
 check "an origin that can't be reached is said, and the release goes on: $code $out" \
   bash -c "[ $code = 0 ] && grep -q \"origin couldn't be reached\" <<<\"\$1\"" _ "$out"
 
-[ "$fail" = 0 ] && echo "release: merged, numbered and tagged; rebased when main moved; refused, with nothing changed, on a clash, failing tests or uncommitted work; two at once land in turn; --queue shows who is testing, at which of the seven steps, and who waits"
+[ "$fail" = 0 ] && echo "release: merged, numbered and tagged; rebased when main moved; refused, with nothing changed, on a clash, failing tests or uncommitted work; two at once land in turn; --queue shows who is testing, at which of the seven steps, and who waits; an acceptance is for one commit: a later one refused, the release's own rebase carried"
 exit "$fail"

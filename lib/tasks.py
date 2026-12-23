@@ -94,6 +94,9 @@ TRANSITIONS = {
     # A desk gone from under an accepted task (its worktree removed, the
     # record never closed) blocks it like any other: 2026-10-17, the stale rows.
     ("ready for release", "blocked"),
+    # An accepted task whose desk changed after the acceptance (accepted_state)
+    # asks for its review again: 2026-12-23, the acceptance bound to its commit.
+    ("ready for release", "needs review"),
 }
 # The event each transition makes, by where it goes (and where from, when
 # that decides): the kinds the design names, nothing else.
@@ -111,12 +114,12 @@ EVENT_OF = {
     ("ready for release", "completed"): "completed", ("needs review", "completed"): "completed",
     ("blocked", "ready"): "unblocked", ("queued", "backlog"): "deferred", ("queued", "blocked"): "blocked",
     ("blocked", "needs decision"): "asked", ("blocked", "needs review"): "review asked", ("blocked", "ready for release"): "accepted",
-    ("ready for release", "blocked"): "blocked",
+    ("ready for release", "blocked"): "blocked", ("ready for release", "needs review"): "review asked",
 }
 KINDS = ("created", "approved", "priority", "ordered", "queued", "deferred", "launched", "paused", "resumed",
          "asked", "answered", "handoff", "tests started", "tests done", "review asked", "accepted", "sent back",
          "blocked", "unblocked", "exited", "handed off", "released", "completed", "cancelled", "proposed",
-         "uncertain", "adopted", "launch failed",
+         "uncertain", "adopted", "launch failed", "carried",
          # lib/handoff.py's own, in the same file since before this design.
          "worker", "closed", "left")
 FIELDS = ("version", "id", "title", "text", "project", "desk", "topic", "origin", "priority", "status", "blocked",
@@ -586,19 +589,27 @@ def exited(tid, code=None, reason="", by="vikix", dirty=None):
     return rec
 
 
-def handoff_move(tid, status, by, handoff=None):
+def handoff_move(tid, status, by, handoff=None, now=None):
     """The agent's handoff STATUS (its four words, or parked) read into the
     task TID's state through HANDOFF_TO, with HANDOFF (the desk record's)
     copied into the task; a word that asks for the state it is in, or a
     transition the table refuses, moves nothing and is noted in the task's
-    log (the agent's claim stays in the handoff, which is its own). The
-    record, or None without the task."""
+    log (the agent's claim stays in the handoff, which is its own). NOW is
+    the desk as it stands (lib/handoff.py's observe), when the caller has
+    it: finished said of a task accepted at another commit asks for the
+    review again, since the acceptance was for that commit (accepted_state).
+    The record, or None without the task."""
     by = word(by, "who", 60)
     rec = load(tid)
     if not rec:
         return None
     to = HANDOFF_TO.get(status)
     out = {}
+    void = ""
+    if status == "finished" and now and accepted(rec):
+        state, words = accepted_state(rec, now)
+        if state == "changed":
+            to, void = "needs review", words
 
     def change(rec):
         if handoff is not None:
@@ -618,7 +629,8 @@ def handoff_move(tid, status, by, handoff=None):
         # working again is the block, the question or the review over, not a launch.
         kind = ({"blocked": "unblocked", "needs decision": "answered", "needs review": "sent back",
                  "ready for release": "sent back"}.get(frm) if status == "working" else None)
-        out["from"], out["kind"] = _move(rec, to, by, f"the agent's handoff says {status}", kind)
+        out["from"], out["kind"] = _move(rec, to, by, f"{void}: your acceptance was for that commit" if void
+                                         else f"the agent's handoff says {status}", kind)
         if to == "blocked":
             rec["blocked"] = {"on": "parked", "why": "kept aside, to be started later (parked)"}
     rec = update(tid, change)
@@ -656,6 +668,114 @@ def tests_moved(tid, ok, names, worker_there, by="vikix", what="failed"):
     except TaskError:
         pass
     return rec
+
+
+# --- An acceptance belongs to one commit -----------------------------------------------------
+#
+# The user's yes to a review is a yes to the desk as it stood: its commit,
+# and nothing uncommitted. It is kept in the task's status (accepted: commit,
+# fingerprint, branch, by, at), so it goes when the status does, and a
+# commit or an edit after it leaves a task that says so (accepted_state)
+# until the user accepts again: the Office asks, the release refuses.
+# plans/DESIGN-agent-orchestration.md 7; Desktop 1.0's Checked Office.
+
+def accept(tid, by, now, reason=""):
+    """Task TID accepted BY (the user: the callers see to it) as its desk
+    stands NOW (lib/handoff.py's observe): ready for release, the commit
+    kept with the status. Accepting again, where the desk changed after the
+    first time or the worker's own word made it ready, moves nothing and
+    binds the acceptance to the commit there now. The record after."""
+    by = word(by, "who", 60)
+    now = now or {}
+    at = now_s()
+    bound = {"commit": now.get("commit") or "", "fingerprint": now.get("fingerprint") or "",
+             "branch": now.get("branch") or "", "by": by, "at": at}
+    reason = word(reason or "", "the reason")
+    out = {}
+
+    def change(rec):
+        out["from"] = (rec.get("status") or {}).get("value")
+        if out["from"] == "ready for release":
+            rec["status"] = {"value": "ready for release", "by": by, "at": at, "reason": reason}
+            _log(rec, by, "accepted again" + (f" at {bound['commit'][:7]}" if bound["commit"] else ""))
+        else:
+            _move(rec, "ready for release", by, reason, "accepted")
+        rec["status"]["accepted"] = bound
+    rec = update(tid, change)
+    event("accepted", by, rec, data={"from": out["from"], "to": "ready for release", "commit": bound["commit"][:12]})
+    return rec
+
+
+def accepted(rec):
+    """What the user accepted of task REC, while it is ready for release:
+    {commit, fingerprint, branch, by, at}, or None (the worker's own
+    finished made it ready, or it was accepted before 2026-12-23)."""
+    s = (rec or {}).get("status") or {}
+    return s.get("accepted") if s.get("value") == "ready for release" and isinstance(s.get("accepted"), dict) else None
+
+
+def accepted_state(rec, now):
+    """Whether REC's acceptance still speaks for its desk as it is NOW
+    (observe's dict): (state, words). none: nobody accepted a commit;
+    holds; changed: another commit, or uncommitted changes since; unknown:
+    the desk can't be read, so nobody knows."""
+    bound = accepted(rec)
+    if not bound:
+        return "none", ""
+    if not bound.get("commit"):
+        return "holds", "accepted (no repository at the desk)"
+    was = bound["commit"][:7]
+    if not (now or {}).get("commit") or now.get("dirty") is None:
+        return "unknown", f"accepted at {was}; the desk can't be read now"
+    if now["commit"] != bound["commit"]:
+        return "changed", f"accepted at {was}, the desk is at {now['commit'][:7]} now"
+    if (now.get("fingerprint") or "") != (bound.get("fingerprint") or ""):
+        return "changed", f"accepted at {was}, with uncommitted changes since"
+    return "holds", f"accepted at {was}"
+
+
+def accepted_carry(tid, old, new, by="release"):
+    """The acceptance of task TID moved from commit OLD to NEW by the
+    release's own rebase onto main (the same change on a newer main, which
+    the release tests before it merges); only an acceptance of OLD is
+    carried. A rebase by anyone else is a change, and asks again. Whether
+    it was carried."""
+    by = word(by, "who", 60)
+    done = []
+
+    def change(rec):
+        bound = accepted(rec)
+        if bound and old and new and bound.get("commit") == old:
+            bound.update(commit=new, carried={"from": old, "by": by, "at": now_s()})
+            _log(rec, by, f"the acceptance carried over the release's rebase: {old[:7]} -> {new[:7]}")
+            done.append(1)
+    rec = update(tid, change)
+    if done:
+        event("carried", by, rec, data={"from": old[:12], "to": new[:12], "reason": "the release's rebase onto main"})
+    return bool(done)
+
+
+def release_check(common, folder):
+    """For .claude/release, before it changes anything: the desk's open
+    tasks' acceptances against the desk as it stands. (code, words): 0 an
+    acceptance holds, 3 there is none (the release is on the releaser's
+    word, as before), 1 the desk changed since the user accepted it."""
+    H = handoff_module()
+    now = H.observe(folder)
+    code, said = 3, ""
+    for t in tasks_of_desk(H.desk_id(common, folder), open_only=True):
+        state, words = accepted_state(t, now)
+        if state == "changed":
+            return 1, words
+        if state in ("holds", "unknown"):
+            code, said = 0, words + f" by {accepted(t)['by']}"
+    return code, said
+
+
+def release_carry(common, folder, old, new):
+    """For .claude/release, after its rebase: accepted_carry for the desk's open tasks."""
+    H = handoff_module()
+    return any([accepted_carry(t["id"], old, new) for t in tasks_of_desk(H.desk_id(common, folder), open_only=True)])
 
 
 # --- The worker's state, observed -----------------------------------------------------------
@@ -942,7 +1062,8 @@ def released(common, folder, version, by="release"):
     done = []
     for t in tasks_of_desk(did, open_only=True):
         try:
-            event("released", by, t, data={"version": version or ""})
+            bound = accepted(t) or {}
+            event("released", by, t, data={"version": version or "", "accepted": (bound.get("commit") or "")[:12]})
             move(t["id"], "completed", by, f"released{' as ' + version if version else ''}", kind="completed",
                  data={"version": version or ""}, done=True)
             done.append(t["id"])
@@ -1009,6 +1130,11 @@ def render(rec, events=(), worker=None):
     d = rec.get("desk") or {}
     lines = [f"Task {rec['id']}: {rec.get('title', '')}",
              f"Status: {s.get('value', '?')} ({s.get('by', '?')}, {H.when(s.get('at') or 0)})" + (f": {s['reason']}" if s.get("reason") else "")]
+    bound = accepted(rec)
+    if bound:
+        lines.append(f"Accepted: {'at ' + bound['commit'][:7] if bound.get('commit') else 'no repository at the desk'} "
+                     f"({bound.get('by', '?')}, {H.when(bound.get('at') or 0)}): a commit after it asks again"
+                     + (f"; carried from {bound['carried']['from'][:7]} by the release's rebase" if bound.get("carried") else ""))
     b = rec.get("blocked") or {}
     if b:
         lines.append(f"Blocked on {b.get('on') or '?'}" + (f": {b['why']}" if b.get("why") else ""))
@@ -1065,7 +1191,7 @@ def event_line(e):
     H = handoff_module()
     data = e.get("data") or {}
     words = []
-    for k in ("status", "provider", "how", "from", "to", "on", "reason", "code", "version", "ok", "name", "task", "unknown", "title"):
+    for k in ("status", "provider", "how", "from", "to", "on", "reason", "code", "version", "ok", "name", "task", "unknown", "title", "commit"):
         v = data.get(k)
         if v in (None, "", [], False) and not (k == "ok" and v is False) and not (k == "code" and v == 0):
             continue
@@ -1247,5 +1373,18 @@ if __name__ == "__main__":
     # released; exits 0, 1 when the desk has no open task.
     if len(sys.argv) >= 4 and sys.argv[1] == "released":
         sys.exit(0 if released(sys.argv[2], sys.argv[3], sys.argv[4] if len(sys.argv) > 4 else "") else 1)
-    sys.stderr.write("usage: python3 tasks.py released COMMON FOLDER [VERSION]\n")
+    #   python3 lib/tasks.py accepted COMMON FOLDER
+    # says whether the user's acceptance of the desk's task is for the commit
+    # there now: 0 it is (the words say which), 3 nobody accepted a commit,
+    # 1 the desk changed since (the words say how).
+    #   python3 lib/tasks.py carried COMMON FOLDER OLD NEW
+    # moves an acceptance of OLD to NEW, after the release's own rebase.
+    if len(sys.argv) == 4 and sys.argv[1] == "accepted":
+        code, said = release_check(sys.argv[2], sys.argv[3])
+        if said:
+            print(said)
+        sys.exit(code)
+    if len(sys.argv) == 6 and sys.argv[1] == "carried":
+        sys.exit(0 if release_carry(*sys.argv[2:6]) else 1)
+    sys.stderr.write("usage: python3 tasks.py released COMMON FOLDER [VERSION] | accepted COMMON FOLDER | carried COMMON FOLDER OLD NEW\n")
     sys.exit(2)

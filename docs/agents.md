@@ -555,7 +555,7 @@ no-tests = false
 
 Tasks at one desk are a chain, its workers in turn on one branch, in the file's order: the next starts once the last has handed in (status *review* or *finished*) and its tests pass, with the handoff the last one left to read, and the desk is released once, at the chain's end, with the project's `.claude/release`. Tasks at different desks run side by side, up to `at-once`. A task after a task at another desk waits for that desk to be released and starts at a fresh desk, made from main as it then is, which is why such a task must be the first at its desk. A task with `no-tests`, or a project with no `tests/run.sh`, goes on the hand-in alone. `desk` left out is the task's name.
 
-The runner is a script, never an agent: it edits no file, answers no prompt, never puts two workers at one desk, and never merges or pushes (the release script merges, `gup` stays yours). A worker that handed in is dismissed once its tests are in, since a worker at its prompt never reads a note. A round is one worker on a task; one whose tests failed, or that left without handing in, failed, and the next round's worker is told why in the desk's inbox; the third failure stops that desk under **Needs attention**, with the desk's status set *waiting* by vikix, as a release that failed does, and a hand-in left with files uncommitted when its worker is gone. You go on from there by hand: hand the task in yourself, or fix and run the release again with `vikix agents plan release DESK`, which is also your yes when the gate is *me*.
+The runner is a script, never an agent: it edits no file, answers no prompt, never puts two workers at one desk, and never merges or pushes (the release script merges, `gup` stays yours). A worker that handed in is dismissed once its tests are in, since a worker at its prompt never reads a note. A round is one worker on a task; one whose tests failed, or that left without handing in, failed, and the next round's worker is told why in the desk's inbox; the third failure stops that desk under **Needs attention**, with the desk's status set *waiting* by vikix, as a release that failed does, and a hand-in left with files uncommitted when its worker is gone. You go on from there by hand: hand the task in yourself, or fix and run the release again with `vikix agents plan release DESK`, which is also your yes when the gate is *me*. That yes is to the desk as it stands, and says the commit it is for: given before the desk's last commit, the plan says *changed since your yes* and asks again; a desk not made yet, or with files uncommitted, has nothing to say yes to.
 
 A plan starts from a template. `vikix agents plan templates` lists them: Vikix's (`config/plans/`: *one-task*, a single job, one worker at one desk, released when its work is in; *build-chain*, build it, then its tests, then its guide, three workers in turn at one desk, released once at the end; *two-desks*, two desks at once, each its own part, then a task joining them at a fresh desk) and your own, `~/.config/vikix/plans/templates/*.toml`, a plan each whose first line is `# NAME — what it is for`, with `PROJECT` where the project goes, `topic` in each desk's name and `EDIT:` beginning the lines that are yours to write; one of yours with a Vikix name stands in for it. `vikix agents plan new TEMPLATE NAME PROJECT [--at-once N] [--gate me|none]` writes the copy to `~/.config/vikix/plans/NAME.toml` with the project, and the two settings when given, filled in, each desk named for the plan (`topic` becomes `NAME`, `topic-one` `NAME-one`), and the template's comments kept, so the file explains itself. Then you write its `EDIT:` lines in your own words: `plan run` refuses a task still holding one, and until the plan has run it is a *draft*, which `plan status` lists and the Office's Plans box shows with its Run. The Office's **New plan…** is a form with the template's tasks as its fields, which writes the words in (see [The Office](#the-office)).
 
@@ -792,8 +792,9 @@ press 2*; an empty one says so (*Blocked: none · press 4*).
    uncommitted*, *waits for t-…*, or the reason recorded; **Make ready**
    lets the scheduler have it again.
 5. **Completed** (`5`): the last day's, with the release (*released
-   0.72.26*), *accepted, not yet released* for a task whose work is in
-   and whose release isn't, *under release: step 4 of 7: testing* while
+   0.72.26*), *accepted at 3f9c2ab, not yet released* for a task whose
+   work is in and whose release isn't (*finished on the worker's word*
+   when the worker said so and you accepted nothing), *under release: step 4 of 7: testing* while
    `.claude/release` runs on its branch, *cancelled*; under it how long it took, and
    where it ended against the agent's estimate. Older ones are the
    Archive's.
@@ -1060,6 +1061,25 @@ means a task is finished. Failed tests appear only while their result is
 fresh and the worker is idle or gone. A review's Accept control requires
 fresh passing tests, or the desk's explicit no-tests setting.
 
+**What you accept is one commit.** Accepting a review is a yes to the desk
+as it stands: its commit, with nothing uncommitted (files not committed
+are refused: the worker commits first). The task keeps that commit, and
+its page says *Accepted: at 3f9c2ab*. A commit or an edit at the desk
+after it leaves the acceptance behind: the item under Needs attention is
+the review again, *accepted at 3f9c2ab, the desk is at 81d0e55 now: accept
+it again, or send it back*, there is no Release until you do, and
+`.claude/release` refuses that desk with the same words and nothing
+changed, whoever runs it. The worker saying *finished* again asks for the
+review too. One thing carries an acceptance to another commit: the
+release's own step of putting the branch on top of a main that moved on,
+which is the same change and is tested before it merges; a rebase at the
+desk is a change like any other. A task the worker's own *finished* made
+ready was accepted by nobody: it says so, **Accept review** works on it,
+and a release of it is on the word of whoever starts it, as before. This
+guards against a slip, a commit that came after your yes; it is a record,
+not a lock, and an agent outside the sandbox could still write the record
+itself.
+
 `vikix agents attention` prints the same list; `--json` exposes its records.
 `Super+Alt+d` then `?`, or Super+m → AI → Agents: what needs you, opens its
 menu. The Office refresh and `attention --notify` notify once per item,
@@ -1096,7 +1116,7 @@ or resumes a task blocked because its worker exited.
 
 An inferred question has **Register decision…** to give it a record.
 Permission requests stay in the worker's own approval interface; **Go to
-agent** takes you there. **Accept review** marks work ready for release;
+agent** takes you there. **Accept review** marks work ready for release, at the commit the desk is at;
 **Back to work…** leaves feedback in the inbox. **Release…** asks for a
 summary and opens the project's release script in a terminal; it does not
 push. A desk with nothing to release has **Done** instead: a project that

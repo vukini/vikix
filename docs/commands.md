@@ -265,7 +265,7 @@ The agents at work on this desktop, in one place.
 - `vikix agents tasks adopt` — task records for the desks from before. One for each desk record's task and for each entry of its workers history, with what the record knew: who, when, the status read into a state; what it didn't know is null and shown as unknown (the launch order, for one), never made up. Run once by an update; safe to run again
 - `vikix agents task ID [--json]` — one task's page, with its history. Its metadata (origin, priority, desk, the launch with its number, the times), its words, the handoff as the desk's record had it, every launch, then its history from the event log, newest first. ID is the task's, or a desk's name for the desk's task
 - `vikix agents office --answer ID TEXT` — answer a decision (the user's action)
-- `vikix agents office --accept DESK` — accept a review after fresh passing tests
+- `vikix agents office --accept DESK` — accept a review after fresh passing tests, at the desk's commit: a commit after it asks again
 - `vikix agents office --back DESK TEXT` — send a review back with feedback
 - `vikix agents office --release DESK TEXT` — open its release in a terminal
 - `vikix agents office --done DESK [WHY]` — complete its accepted task without a release
@@ -289,7 +289,7 @@ The agents at work on this desktop, in one place.
 - `vikix agents plan status [PLAN]` — where each plan stands: a line a desk, a line a task, what needs you. PLAN is its file or its name; none: every plan that has run, then the drafts not run yet. A file not run yet is read and shown, which checks it
 - `vikix agents plan pause PLAN` — nothing new starts and no release goes; the workers at work carry on
 - `vikix agents plan stop PLAN` — the runner ends; the workers at work carry on. plan run FILE carries on from where it stands
-- `vikix agents plan release DESK` — your yes to the desk's release, when the plan's gate is me. Also tries again after a release that failed
+- `vikix agents plan release DESK` — your yes to the desk's release, when the plan's gate is me: to the desk as it stands, so a commit after it asks again, and a desk not made yet or with files uncommitted is refused. Also tries again after a release that failed
 - `vikix agents plan log PLAN` — what the runner did, in order
 - `vikix agents dismiss DESK | --menu` — ask the desk's agent to exit, and keep the desk for later. Its branch and files stay (vikix agents resume): the Office's Close agent, from the terminal. A note first, "dismissed: write your handoff if you can", for that agent alone, which one mid-turn reads at its next call and no later agent ever does; the record notes the dismissal and the files left uncommitted. Never your own process. --menu, on each of these: the desk picked in rofi, and for tell the note typed there; the desks' map, Super+Alt+d: t test, p pause or go, i tell, x dismiss
 - `vikix agents hooks [PROVIDER] [--install]` — what holds the house rules for each agent program. Claude Code's hooks, given at each start; Codex's (seen firing here, 2026-10-10) and OpenCode's as adapters --install links into their folders; Gemini's a snippet to merge by hand; Aider none. Instructions only, where no hook is. For Codex also what is wrong in `~/.codex/config.toml`, when something is: a setting under a header Codex doesn't read
