@@ -65,6 +65,19 @@ def short(path):
 # and the worktree the tests run in. A note of five lines (a release script
 # from before) has no step. The script's --queue reads them the same way.
 QUEUE_DIR = 'vikix-release-queue'
+# How each release ended, kept by the script beside that folder, a line an
+# end, tab-parted: when, the topic, released | refused | failed | stopped,
+# the step it was at, why, the tests' log, when it began (- for none).
+ENDED_FILE = 'vikix-release-ended'
+# A release a long time at one step may have stalled, and is a thing that
+# needs you: two hours of tests, an hour's wait (the script gives up then),
+# a quarter of an hour of anything else. The script's --queue has the same.
+RELEASE_LONG = {'waiting': 3600, 'testing': 7200, '': 900}
+# An end is listed for a day; one that isn't a release needs you for two
+# (a night's refusal is there in the morning, and the morning after a day
+# away), while its branch stands and nothing later was said of the topic.
+RELEASE_ENDED_SHOWN = 86400
+RELEASE_ENDED_ASKS = 2 * 86400
 # The steps of a release, in the script's order: the note's number is one of
 # these. The Office draws them as a strip, the one under way marked.
 RELEASE_STEPS = ('checking', 'looking at origin', 'onto main', 'testing', 'merging', 'version and tag', 'closing the desk')
@@ -116,11 +129,93 @@ def release_queue(api):
             rows.append(row)
     rows.sort(key=lambda r: (r['waiting'], r['since'] or 0, r['topic']))
     # A waiting release is behind the one whose turn it is and those that came before it.
+    now = int(time.time())
     for i, r in enumerate(rows):
         r['behind'] = [a['topic'] for a in rows[:i] if a['common'] == r['common']] if r['waiting'] else []
         r['left'], r['left_words'] = release_left(r, rows[:i])
+        # Long at its step (RELEASE_LONG), or waiting for a lock no release
+        # holds, which the script's note says: stalled, as far as can be told.
+        at_step = now - r['step_since'] if r['step_since'] else None
+        bound = RELEASE_LONG['waiting' if r['waiting'] else 'testing' if r['state'].startswith('testing') else '']
+        r['long'] = bool(at_step is not None and at_step >= bound)
+        r['stalled'] = ((f"{r['state']} for {span_words(at_step)}: long for this step" if r['long'] else '')
+                        or (r['state'] if 'no release holds' in r['state'] else ''))
         r['line'] = release_line(r)
     return rows, kept
+
+
+def branch_there(common, topic):
+    """Whether the repository at COMMON still has the branch TOPIC, read
+    from its files (a ref of its own, or a packed one): no program run."""
+    if os.path.isfile(os.path.join(common, 'refs', 'heads', topic)):
+        return True
+    try:
+        with open(os.path.join(common, 'packed-refs'), encoding='utf-8', errors='replace') as f:
+            return any(line.rstrip('\n').endswith(' refs/heads/' + topic) for line in f)
+    except OSError:
+        return False
+
+
+def release_ended(api, under_way=(), now=None):
+    """How the releases of the projects' repositories ended, the latest
+    first, from what the script keeps (ENDED_FILE) and from the notes of
+    releases whose process is gone (stopped with no word: the script says
+    so when it next clears them; until then it is said from here). Those of
+    the last two days. `asks` marks the ones that need the user: not a
+    release, the last word on its topic, the branch still there, and no
+    release of it UNDER_WAY now."""
+    now = int(time.time()) if now is None else now
+    rows = []
+    for common, name in sorted(api.known_repos().items()):
+        try:
+            with open(os.path.join(common, ENDED_FILE), encoding='utf-8', errors='replace') as f:
+                lines = f.read().split('\n')[-400:]
+        except OSError:
+            lines = []
+        for line in lines:
+            parts = line.split('\t')
+            if len(parts) < 7 or not parts[0].isdigit() or not parts[1]:
+                continue
+            at, topic, outcome, step, why, log, began = (p.strip() for p in parts[:7])
+            rows.append({'project': name, 'common': common, 'topic': topic, 'outcome': outcome, 'at': int(at),
+                         'step': int(step) if step.isdigit() else None, 'why': '' if why == '-' else why,
+                         'log': '' if log == '-' else log, 'began': int(began) if began.isdigit() else None, 'told': True})
+        folder = os.path.join(common, QUEUE_DIR)
+        try:
+            entries = [e for e in os.listdir(folder) if e.isdigit()]
+        except OSError:
+            entries = []
+        for entry in entries:
+            try:
+                os.kill(int(entry), 0)
+                continue
+            except ProcessLookupError:
+                pass
+            except OSError:
+                continue
+            try:
+                path = os.path.join(folder, entry)
+                with open(path, encoding='utf-8', errors='replace') as f:
+                    note = (f.read().split('\n') + [''] * 8)[:8]
+                at = int(os.path.getmtime(path))
+            except OSError:
+                continue
+            topic, state, since, _, _, _, step, _ = (l.strip() for l in note)
+            if topic:
+                rows.append({'project': name, 'common': common, 'topic': topic, 'outcome': 'stopped', 'at': at,
+                             'step': int(step) if step.isdigit() else None,
+                             'why': f"its process ended with no word (killed, or the machine went down) while: {state or '?'}",
+                             'log': '', 'began': int(since) if since.isdigit() else None, 'told': False})
+    rows.sort(key=lambda r: (-r['at'], r['topic']))
+    seen, going = set(), {(r['common'], r['topic']) for r in under_way}
+    for r in rows:
+        key = (r['common'], r['topic'])
+        r['asks'] = bool(r['outcome'] != 'released' and key not in seen and key not in going
+                         and now - r['at'] <= RELEASE_ENDED_ASKS and branch_there(r['common'], r['topic']))
+        seen.add(key)
+        where = '' if r['outcome'] == 'released' else (f" at step {r['step']} of {len(RELEASE_STEPS)}" if r['step'] else ' before its turn')
+        r['line'] = f"{r['outcome']} {time.strftime('%H:%M', time.localtime(r['at']))}{where}: {r['why']}"
+    return [r for r in rows if now - r['at'] <= RELEASE_ENDED_ASKS]
 
 
 def release_tests(api, release):
@@ -181,7 +276,8 @@ def release_line(release):
     head = f"step {step} of {release['steps']}: " if step else ''
     return (f"{head}{release['state']} · since {since}" + (f" · {release['kind']}" if release['kind'] else '')
             + (f" · behind {', '.join(release['behind'])}" if release.get('behind') else '')
-            + (f" · {release['left_words']}" if release.get('left_words') else ''))
+            + (f" · {release['left_words']}" if release.get('left_words') else '')
+            + (' · long for this step' if release.get('long') else ''))
 
 
 def plan_rows(api):
@@ -339,9 +435,25 @@ def attention(snapshot, now=None, quiet=20):
         task = next((t for t in snapshot.get('tasks', []) if t.get('desk', {}).get('worktree') == e.get('folder')), {})
         row = desks.get(task.get('id'), {})
         add('clash', task, row, (e.get('file') or 'workers waiting on the same file') + ' — ' + ', '.join(e.get('with') or []), e.get('at'), actions=['go'])
+    # A release that may have stalled (long at one step, or waiting for a
+    # lock no release holds), and one that ended without releasing (refused,
+    # failed, stopped) while its branch stands: neither passes unsaid. The
+    # desk whose branch it is, when it stands, so the item goes there.
+    def release_row(r):
+        for d in snapshot.get('desks', []):
+            branch = (d.get('now') or {}).get('branch') or (d.get('desk') or {}).get('branch')
+            if branch == r.get('topic') and d.get('kind') == 'desk' and d.get('exists'):
+                return d
+        return {'id': r.get('topic'), 'title': ' / '.join(x for x in (r.get('project'), r.get('topic')) if x)}
     for r in snapshot.get('releases', []):
-        if any(w in r.get('state', '') for w in ('refused', 'stopped')):
-            add('release stopped', {}, {'id': r.get('topic'), 'title': r.get('topic')}, r['state'], r.get('since'), actions=['go'])
+        if r.get('stalled'):
+            add('release stopped', {}, release_row(r), f"release of {r.get('topic')}: {r['stalled']} (.claude/release --queue)",
+                r.get('step_since') or r.get('since'), actions=['go'])
+    for r in snapshot.get('releases_ended', []):
+        if r.get('asks'):
+            add('release stopped', {}, release_row(r), f"release of {r.get('topic')} {r['line']}" + (f" ({r['log']})" if r.get('log') else ''),
+                r.get('at'), actions=['go'])
+            items[-1]['told'] = bool(r.get('told'))   # the script's own notification said it already
     rank = {k: i for i, k in enumerate(('decision', 'permission', 'question', 'worker stopped', 'tests failed', 'clash', 'review', 'release stopped', 'release', 'proposed', 'blocked by task', 'desk removed', 'blocked', 'uncertain', 'discovery unavailable'))}
     return sorted(items, key=lambda i: (rank.get(i['kind'], 99), i['since'] or now, i['id']))
 
@@ -771,6 +883,9 @@ def notify_attention(items, folder):
                 break
             if item['id'] in seen:
                 continue
+            if item.get('told'):   # said once already, by what made it (a release's own end)
+                seen[item['id']] = int(time.time())
+                continue
             try:
                 result = subprocess.run(['notify-send', '-a', 'Vikix', item.get('notification_title') or 'Office: ' + item['kind'], item['why'][:300]], timeout=max(0.01, deadline - time.monotonic()), check=False)
                 if result.returncode == 0:
@@ -834,6 +949,11 @@ def snapshot(api, include_queue=True):
     except (OSError, ValueError, SystemExit) as e:
         releases, releases_kept = [], False
         errors.append(f'Release queue unknown: {e}')
+    try:
+        releases_ended = release_ended(api, releases)
+    except (OSError, ValueError, SystemExit) as e:
+        releases_ended = []
+        errors.append(f"The releases' ends unknown: {e}")
     try:
         plans, plan_desks = plan_rows(api)
     except Exception as e:  # noqa: BLE001  a plan that can't be read never hides the desks
@@ -1072,7 +1192,10 @@ def snapshot(api, include_queue=True):
     # vikix-office-snapshot-versions (config/emacs/vikix-office.el) too, or the page
     # refuses the snapshot and the Office shows nothing (0.72.68 did; tests/office-ui.el holds them together).
     result = {'version': 2, 'at': int(time.time()), 'live_known': live_known, 'errors': errors,
-            'releases': releases, 'releases_kept': releases_kept, 'plans': plans, 'plans_done': plans_done,
+            'releases': releases, 'releases_kept': releases_kept,
+            # How the last two days' releases ended, the latest first (release_ended);
+            # the Releases box lists a day's, the attention the ones that ask.
+            'releases_ended': releases_ended, 'plans': plans, 'plans_done': plans_done,
             'tasks': sorted(tasks.values(), key=lambda t: (0 if (t.get('launch') or {}).get('seq') else 1,
                                                            (t.get('launch') or {}).get('seq') or 0, t.get('created') or 0)),
             'sequence': sequence,

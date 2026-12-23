@@ -551,6 +551,85 @@ class Office(unittest.TestCase):
         self.assertEqual(snap['releases'], [])
         self.assertTrue(any(e.startswith('Release queue unknown') for e in snap['errors']))
 
+    def test_no_release_stalls_or_ends_unsaid(self):
+        """How releases ended (.claude/release keeps a line an end), a note
+        whose process is gone, and a release long at one step: each in the
+        snapshot, and a thing that needs you while it is the last word on a
+        branch that stands."""
+        common = Path(self.temp.name) / 'repo.git'
+        queue = common / office.QUEUE_DIR
+        queue.mkdir(parents=True)
+        (common / 'refs' / 'heads').mkdir(parents=True)
+        self.repos = {str(common): 'vikix'}
+        now = int(time.time())
+        ended = lambda: office.snapshot(A)['releases_ended']
+        asks = lambda: [(i['title'], i['why'], i['since'], i.get('told')) for i in office.attention(office.snapshot(A)) if i['kind'] == 'release stopped']
+        self.assertEqual((ended(), asks()), ([], []))
+        log = '/r/.git/vikix-release-tests/wifi-1.log'
+        (common / office.ENDED_FILE).write_text(
+            f'{now - 3 * 86400}\told\trefused\t4\tlong ago\t-\t{now - 3 * 86400}\n'
+            f'{now - 7200}\twifi\trefused\t4\tthe tests failed (all they said: {log}). Nothing merged\t{log}\t{now - 7300}\n'
+            f'{now - 3600}\tdocs\trefused\t1\tnothing main has not\t-\t{now - 3600}\n'
+            f'{now - 1800}\tdocs\treleased\t7\tVikix 0.9.1: a guide\t-\t{now - 1900}\n'
+            'not a line\n'
+            f'{now - 900}\tgone\tstopped\t4\tended with no word of its own\t-\t{now - 950}\n')
+        for branch in ('wifi', 'docs', 'old'):
+            (common / 'refs' / 'heads' / branch).write_text('0' * 40 + '\n')
+        rows = ended()
+        # The latest first, two days of them; only the last word on a branch that stands asks.
+        self.assertEqual([(r['topic'], r['outcome'], r['step'], r['asks'], r['log']) for r in rows],
+                         [('gone', 'stopped', 4, False, ''), ('docs', 'released', 7, False, ''),
+                          ('docs', 'refused', 1, False, ''), ('wifi', 'refused', 4, True, log)])
+        self.assertRegex(rows[3]['line'], r'^refused \d\d:\d\d at step 4 of 7: the tests failed ')
+        self.assertRegex(rows[1]['line'], r'^released \d\d:\d\d: Vikix 0\.9\.1: a guide$')
+        got = asks()
+        self.assertEqual(len(got), 1)
+        self.assertEqual((got[0][0], got[0][2], got[0][3]), ('vikix / wifi', now - 7200, True))
+        self.assertTrue(got[0][1].startswith('release of wifi refused ') and got[0][1].endswith(f'({log})'), got[0][1])
+        # A packed branch stands too.
+        (common / 'packed-refs').write_text('# pack-refs\n' + '0' * 40 + ' refs/heads/gone\n')
+        self.assertEqual([i[0] for i in asks()], ['vikix / wifi', 'vikix / gone'])   # the one waiting longest first
+        (common / 'packed-refs').unlink()
+        # The desk whose branch it is, when it stands: the item is that desk's.
+        self.desks = [{'folder': self.folder, 'branch': 'wifi', 'top': str(Path(self.temp.name) / 'repo')}]
+        self.common = str(common)
+        item = [i for i in office.attention(office.snapshot(A)) if i['kind'] == 'release stopped'][0]
+        self.assertEqual((item['desk'], item['id']), (self.folder, f'release stopped:{self.folder}:{now - 7200}'))
+        self.desks = []
+        # Released again and under way: it asks nothing; released: nothing.
+        (queue / str(os.getpid())).write_text(f'wifi\ntesting (quick)\n{now - 60}\n\nthe bar\n{now - 30}\n4\n{self.folder}\n')
+        self.assertEqual(asks(), [])
+        # Two hours at the tests is long for the step: said on its line, and a thing that needs you.
+        (queue / str(os.getpid())).write_text(f'wifi\ntesting (quick)\n{now - 8000}\n\nthe bar\n{now - 7800}\n4\n{self.folder}\n')
+        r = office.snapshot(A)['releases'][0]
+        self.assertEqual((r['long'], r['stalled']), (True, 'testing (quick) for 2 h 10 min: long for this step'))
+        self.assertTrue(r['line'].endswith(' · long for this step'), r['line'])
+        self.assertEqual([(i[1], i[2], i[3]) for i in asks()],
+                         [('release of wifi: testing (quick) for 2 h 10 min: long for this step (.claude/release --queue)', now - 7800, None)])
+        # Waiting for a lock no release holds is said at once, as the script's note says it.
+        (queue / str(os.getpid())).write_text(f'wifi\nwaiting for a lock no release holds: left open by 77 (Xvfb)\n{now - 60}\n\nthe bar\n{now - 60}\n0\n{self.folder}\n')
+        r = office.snapshot(A)['releases'][0]
+        self.assertEqual((r['waiting'], r['long'], r['stalled']), (True, False, 'waiting for a lock no release holds: left open by 77 (Xvfb)'))
+        self.assertEqual(len(asks()), 1)
+        (queue / str(os.getpid())).unlink()
+        # A note whose process is gone: a release that stopped with no word, said from here until the script clears it.
+        (queue / '999999').write_text(f'wifi\ntesting (quick)\n{now - 60}\n\nthe bar\n{now - 30}\n4\n{self.folder}\n')
+        top = ended()[0]
+        self.assertEqual((top['topic'], top['outcome'], top['step'], top['asks'], top['told']), ('wifi', 'stopped', 4, True, False))
+        self.assertIn('its process ended with no word', top['why'])
+        self.assertTrue((queue / '999999').exists())
+        self.assertEqual([i[3] for i in asks()], [False])
+        self.assertEqual(office.snapshot(A)['errors'], [])
+        # What the script told already isn't told again; the rest is, once.
+        told = []
+        with patch.object(office.subprocess, 'run', lambda cmd, **k: told.append(cmd) or type('R', (), {'returncode': 0})()), \
+                patch.object(office.shutil, 'which', lambda n: '/bin/' + n), patch.dict(os.environ, {'DISPLAY': ':7'}):
+            state = Path(self.temp.name) / 'told'
+            office.notify_attention([{'id': 'a', 'kind': 'release stopped', 'why': 'refused', 'told': True},
+                                     {'id': 'b', 'kind': 'release stopped', 'why': 'stopped', 'told': False}], str(state))
+            office.notify_attention([{'id': 'a', 'kind': 'release stopped', 'why': 'refused', 'told': True}], str(state))
+        self.assertEqual([c[-1] for c in told], ['stopped'])
+
     def test_plans_in_the_snapshot(self):
         # The plans the runner has (lib/plan.py): none, so an empty list and no
         # Plan line on the desk; a view that can't be made is an error, not an empty office.

@@ -882,6 +882,32 @@ a note of a release that ended is skipped, never removed. When none is
 under way, a repository that has released before gets the line *No release
 under way*, and a machine that never released shows nothing.
 
+**No release stalls or ends unsaid.** Every release's end is kept, a line
+an end, in `.git/vikix-release-ended`: when, the topic, how it ended, the
+step it was at, why, and the tests' log. It ended *released*; *refused*,
+with nothing changed (the tests failed, the same lines changed twice, a
+commit after your acceptance); *failed*, once `main` had changed (step 5
+on: the line says where things stand); or *stopped*, when its process
+ended with no word of its own (a closed terminal, a timeout, the machine
+going down: the note it left is said as that by the next `--queue` or
+release). `.claude/release --queue` lists the last day's ends under the
+releases under way, the latest first, and the Releases box does the same,
+one that wasn't released in the asking colour with its log beside it; a
+night's refusal is there in the morning. One that wasn't released is a
+notification as it ends, since whoever started it may not be looking, and
+it stays under **Needs attention** (*release stopped*) for two days, while
+its branch stands, until the topic is released again or its release is
+under way.
+
+A release that waits says for whom: *waiting for wifi (step 4 of 7: testing
+(changed))*. When the lock is held by no release at all (a program a test
+left running once kept it, and every release after it waited an hour for
+nothing), it says that and names the processes that have it open, and the
+Office puts it under Needs attention at once. So does a release a long
+time at one step: two hours of tests, a quarter of an hour of any other
+step. `--queue` says how long each has been at its step, and *long for
+this step* past those.
+
 Click **Archive** (or press `A`) to see historical tasks, handoffs and checks,
 the third page, and above them the plans done. Archived entries say no action is needed; Go to agent, Continue and Close
 agent are absent. Their old next actions are historical, not new instructions.

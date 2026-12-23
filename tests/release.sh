@@ -16,7 +16,12 @@
 #   one. --queue: nothing when nothing
 #   is releasing; with one testing and one waiting, the one whose turn it
 #   is first, each with what it is doing and its summary; a note left by a
-#   release that died is cleared; none left when they have landed. With an
+#   release that died is cleared and said as a release that stopped; none
+#   left when they have landed. No release ends unsaid: each end is kept
+#   (released, refused with why and the tests' log, stopped when ended from
+#   outside) and --queue lists the last day's; one refused is a notification
+#   (a stand-in's); one waiting says for whom, and when the lock is held by
+#   no release at all, by which process. With an
 #   origin, a main behind it (a release made elsewhere) is refused with
 #   nothing changed, and goes once pulled; an origin that can't be reached
 #   is said, and the release goes on. What the user accepted in the Office
@@ -349,7 +354,20 @@ check "--keep leaves the worktree and the branch" bash -c "[ -d '$t/vikix-k' ] &
 check "the main folder is clean after it all" test -z "$(git -C "$r" status --porcelain)"
 
 # --- The queue -----------------------------------------------------------------------
-check "--queue with nothing releasing says so: $(release --queue)" test "$(release --queue)" = "No release is under way."
+check "--queue with nothing releasing says so: $(release --queue | head -1)" test "$(release --queue | head -1)" = "No release is under way."
+# Every end so far was kept: the first release of all, and the one its tests refused.
+ended="$r/.git/vikix-release-ended"
+check "each end is kept, a line an end, seven fields: $(head -1 "$ended" 2>/dev/null)" \
+  bash -c "! grep -qvP '^[0-9]{10}\t[^\t]+\t(released|refused|failed|stopped)\t[0-9]\t[^\t]+\t[^\t]+\t[0-9]{10}\$' '$ended'"
+check "a release that landed is kept as released, with its line: $(grep -P '^[0-9]+\ta\t' "$ended")" \
+  grep -qP '^[0-9]+\ta\treleased\t7\tVikix 0\.1\.6: ' "$ended"
+check "one its tests refused is kept as refused at step 4, with why and the log: $(grep -P '^[0-9]+\tf\t' "$ended" | head -1)" \
+  grep -qP "^[0-9]+\tf\trefused\t4\tthe tests failed .*Nothing merged\t$r/.git/vikix-release-tests/f-[0-9-]+\.log\t" "$ended"
+out=$(release --queue)
+check "--queue lists the last day's ends, the latest first, after the ones under way: $(sed -n 2,3p <<<"$out")" \
+  bash -c "[ \"\$(sed -n 2p <<<\"\$1\")\" = 'Ended in the last day, the latest first:' ] && sed -n 3p <<<\"\$1\" | grep -qE '^  k +released [0-9]{2}:[0-9]{2}: on main, with no new version' && grep -qE '^  f +refused [0-9]{2}:[0-9]{2} at step 4 of 7: the tests failed .*vikix-release-tests/f-' <<<\"\$1\"" _ "$out"
+printf '1000000000\told\trefused\t4\tlong ago\t-\t1000000000\n%s\n' "$(cat "$ended")" > "$ended"
+check "an end older than a day isn't listed" not grep -q 'long ago' <<<"$(release --queue)"
 topic q1 file-q1 "q1"; topic q2 file-q2 "q2"
 touch "$t/hold"
 release q1 "the first of two" > "$t/q1.out" 2>&1 &
@@ -361,16 +379,25 @@ for _ in $(seq 1 50); do grep -q waiting <<<"$(release --queue)" && break; sleep
 mkdir -p "$r/.git/vikix-release-queue"; printf 'ghost\ntesting (quick)\n1\n\na release that died\n' > "$r/.git/vikix-release-queue/999999"
 out=$(release --queue)
 check "--queue: the one whose turn it is first, at its step, testing, with its summary: $(sed -n 2p <<<"$out")" \
-  grep -qE '^  q1 +step 4 of 7: testing \(changed\) +since [0-9]{2}:[0-9]{2}   the first of two$' <<<"$(sed -n 2p <<<"$out")"
+  grep -qE '^  q1 +step 4 of 7: testing \(changed\), [0-9]+ s +since [0-9]{2}:[0-9]{2}   the first of two$' <<<"$(sed -n 2p <<<"$out")"
 # The note itself, as the Office reads it (release_queue in lib/office.py): eight
 # lines, the step's number and its start among them, and the worktree the tests run in.
 note=$(grep -l '^q1$' "$r"/.git/vikix-release-queue/* 2>/dev/null | head -1)
 check "the release's note has eight lines: the step since when, its number of 7, the worktree: $(tr '\n' '|' < "${note:-/dev/null}")" \
   bash -c '[ "$(wc -l < "$1")" = 8 ] && [ "$(sed -n 2p "$1")" = "testing (changed)" ] && [ "$(sed -n 7p "$1")" = 4 ] && [ "$(sed -n 8p "$1")" = "$2" ] && sed -n 6p "$1" | grep -qE "^[0-9]{10}$"' _ "${note:-/dev/null}" "$t/vikix-q1"
 check "then the one waiting (step 0: no step said), and that it brings no version: $(sed -n 3p <<<"$out")" \
-  grep -qE '^  q2 +waiting for its turn +since [0-9]{2}:[0-9]{2}    ?\(no version\)$' <<<"$(sed -n 3p <<<"$out")"
-check "a note left by a release that died isn't listed, and is cleared away: $(wc -l <<<"$out") lines" \
-  bash -c "[ \"\$(wc -l <<<\"\$1\")\" = 3 ] && [ ! -e '$r/.git/vikix-release-queue/999999' ]" _ "$out"
+  grep -qE '^  q2 +waiting for its turn, [0-9]+ s +since [0-9]{2}:[0-9]{2}    ?\(no version\)$' <<<"$(sed -n 3p <<<"$out")"
+check "a note left by a release that died isn't listed among those under way, and is cleared away: $(sed '/^Ended/,$d' <<<"$out" | wc -l) lines" \
+  bash -c "[ \"\$(sed '/^Ended/,\$d' <<<\"\$1\" | wc -l)\" = 3 ] && [ ! -e '$r/.git/vikix-release-queue/999999' ]" _ "$out"
+check "it is said instead, once, as a release that stopped with no word: $(grep -c ghost "$ended") $(grep ghost <<<"$out")" \
+  bash -c "[ \"\$(grep -c ghost '$ended')\" = 1 ] && grep -qE '^  ghost +stopped [0-9]{2}:[0-9]{2} before its turn: its process ended with no word .* while: testing \(quick\)' <<<\"\$1\" && [ \"\$(grep -c ghost <<<\"\$2\")\" = 1 ]" _ "$out" "$(release --queue)"
+check "the one waiting says for whom, at its step: $(head -1 "$t/q2.out")" \
+  grep -qF 'waiting for q1 (step 4 of 7: testing (changed))' "$t/q2.out"
+# A long time at one step is said (the note's sixth line is when the step began).
+cp "$note" "$t/note.kept"; sed -i "6s/.*/$(( $(date +%s) - 8000 ))/" "$note"
+check "two hours of tests is long for the step, and said: $(release --queue | sed -n 2p)" \
+  grep -qE '^  q1 +step 4 of 7: testing \(changed\), 2 h 13 min: long for this step' <<<"$(release --queue)"
+cp "$t/note.kept" "$note"
 check "--queue changes nothing: both still under way" bash -c "kill -0 $p1 && kill -0 $p2"
 check "the one waiting is told how to see the queue" grep -q 'release --queue shows the queue' "$t/q2.out"
 # What vikix agents says of an agent above each (here, the shell each release runs in).
@@ -382,9 +409,49 @@ check "and the first is releasing, at its step of the seven: $(grep "^$p1" <<<"$
 rm -f "$t/hold"
 wait "$p1" || true; wait "$p2" || true
 check "both land once the first is done: $(tail -1 "$t/q1.out"); $(tail -2 "$t/q2.out" | head -1)" bash -c "[ -e '$r/file-q1' ] && [ -e '$r/file-q2' ]"
-check "and the queue is empty again, no note left: $(release --queue)" \
-  bash -c "[ \"\$1\" = 'No release is under way.' ] && [ -z \"\$(ls '$r/.git/vikix-release-queue' 2>/dev/null)\" ]" _ "$(release --queue)"
+check "and the queue is empty again, no note left: $(release --queue | head -1)" \
+  bash -c "[ \"\$1\" = 'No release is under way.' ] && [ -z \"\$(ls -A '$r/.git/vikix-release-queue' 2>/dev/null)\" ]" _ "$(release --queue | head -1)"
 check "the main folder is clean after the queue's releases" test -z "$(git -C "$r" status --porcelain)"
+
+# --- No release ends, or waits, unsaid ---------------------------------------------------
+# Ended from outside while it tests (a closed terminal, a timeout): kept as stopped, at its step.
+topic n1 file-n1 "n1"
+touch "$t/hold"
+release n1 "stopped from outside" > "$t/n1.out" 2>&1 &
+p1=$!
+for _ in $(seq 1 50); do grep -q 'testing' <<<"$(release --queue | sed -n 2p)" && break; sleep 0.2; done
+before=$(state)
+# The script's own process is the note's name (p1 is the shell above it).
+script=$(grep -l '^n1$' "$r"/.git/vikix-release-queue/* 2>/dev/null | head -1); script=${script##*/}
+kill -TERM "${script:-0}" 2>/dev/null || true; wait "$p1" 2>/dev/null || true
+rm -f "$t/hold"; sleep 0.5   # its tests, left without it, end now
+check "a release ended from outside is kept as stopped at its step, its note gone: $(grep -P '\tn1\t' "$ended")" \
+  bash -c "grep -qP '^[0-9]+\tn1\tstopped\t4\tended with no word of its own' '$ended' && [ -z \"\$(ls -A '$r/.git/vikix-release-queue')\" ]"
+check "nothing changed by it: $(state)" test "$(state)" = "$before"
+# One refused is a notification too (here a stand-in's: a test's release tells nobody otherwise).
+mkdir -p "$t/bin"; printf '#!/bin/sh\nprintf "%%s|" "$@" >> "%s"; echo >> "%s"\n' "$t/told" "$t/told" > "$t/bin/tell"; chmod +x "$t/bin/tell"
+topic n2 file-n2 "n2"
+printf 'FAIL: made to\nFAILED: made\n' > "$t/vikix-n2/says"; echo 1 > "$t/vikix-n2/exits"
+out=$(PATH="$t/bin:$PATH" DISPLAY=:7 VIKIX_RELEASE_NOTIFY=tell release n2 "refused, and told") && code=0 || code=$?
+check "a release refused is a notification, with why: $code $(cat "$t/told" 2>/dev/null)" \
+  bash -c "[ $code != 0 ] && grep -q '^-a|Vikix|Release of n2 refused|the tests failed ' '$t/told'"
+rm -f "$t/vikix-n2/says" "$t/vikix-n2/exits" "$t/told"
+# The lock held by no release at all (a program a test left behind kept its
+# descriptor, 2026-10-08): the one waiting says so and by whom, and goes on once it is gone.
+flock "$r/.git/vikix-release.lock" sleep 60 &
+holder=$!
+for _ in $(seq 1 50); do sleeper=$(pgrep -P "$holder" 2>/dev/null) && break; sleep 0.1; done
+PATH="$t/bin:$PATH" DISPLAY=:7 VIKIX_RELEASE_NOTIFY=tell release n2 "after a lock nobody held" > "$t/n2.out" 2>&1 &
+p1=$!
+for _ in $(seq 1 50); do grep -q 'waiting' "$t/n2.out" && break; sleep 0.2; done
+check "a lock no release holds is said, with the processes that have it: $(head -1 "$t/n2.out")" \
+  grep -qE "waiting for a lock no release holds: left open by.* $holder \(flock\)" "$t/n2.out"
+check "and --queue says the same of the one waiting: $(release --queue | sed -n 2p)" \
+  grep -qE "^  n2 +waiting for a lock no release holds: left open by.* ${sleeper:-none} \(sleep\)" <<<"$(release --queue)"
+kill "${sleeper:-0}" 2>/dev/null || true; wait "$holder" 2>/dev/null || true
+wait "$p1" && code=0 || code=$?
+check "once it is gone the release lands, and tells nobody: $code $(tail -2 "$t/n2.out" | head -1)" bash -c "[ $code = 0 ] && [ -e '$r/file-n2' ] && [ ! -e '$t/told' ]"
+check "the main folder is clean after them" test -z "$(git -C "$r" status --porcelain)"
 
 # --- A release made elsewhere: origin's main ahead of this one --------------------------
 git init -q --bare "$t/origin.git"
@@ -406,5 +473,5 @@ out=$(release y "Y") && code=0 || code=$?
 check "an origin that can't be reached is said, and the release goes on: $code $out" \
   bash -c "[ $code = 0 ] && grep -q \"origin couldn't be reached\" <<<\"\$1\"" _ "$out"
 
-[ "$fail" = 0 ] && echo "release: merged, numbered and tagged; rebased when main moved; refused, with nothing changed, on a clash, failing tests or uncommitted work; two at once land in turn; --queue shows who is testing, at which of the seven steps, and who waits; an acceptance is for one commit: a later one refused, the release's own rebase carried"
+[ "$fail" = 0 ] && echo "release: merged, numbered and tagged; rebased when main moved; refused, with nothing changed, on a clash, failing tests or uncommitted work; two at once land in turn; --queue shows who is testing, at which of the seven steps, and who waits, for whom; every end kept, a refusal told, a stopped one said; an acceptance is for one commit: a later one refused, the release's own rebase carried"
 exit "$fail"

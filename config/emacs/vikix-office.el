@@ -359,6 +359,16 @@ before has no line: then the step's words, since when, and its kind."
               (let ((kind (alist-get 'kind release)))
                 (if (member kind '(nil "")) "" (concat " · " (vikix-office--one-line kind))))))))
 
+(defun vikix-office--releases-ended ()
+  "The releases that ended in the day before the snapshot, the latest
+first, as lib/office.py's release_ended gives them (it keeps two days of
+them, for what needs you). Nil from a backend that has none."
+  (let ((at (alist-get 'at vikix-office--data)))
+    (seq-filter (lambda (r)
+                  (let ((ended (alist-get 'at r)))
+                    (and (numberp ended) (numberp at) (<= (- at ended) 86400))))
+                (alist-get 'releases_ended vikix-office--data))))
+
 (defun vikix-office--release-steps (release width)
   "The steps of RELEASE as a strip, the one under way in bold, the ones
 done in the shade, the ones to come plain; nil while it waits for its
@@ -1119,16 +1129,21 @@ with point where the caller put it."
       ;; The releases under way (.claude/release's queue, as --queue shows
       ;; it): a box when there are any, the one whose turn it is first; a
       ;; line when a repository has released before and none is under way;
-      ;; nothing on a machine that never released. Both boxes are the
-      ;; first page's alone.
+      ;; nothing on a machine that never released. Under them, how the last
+      ;; day's releases ended, the latest first (releases_ended): one that
+      ;; wasn't released in the asking face, with why and the tests' log, so
+      ;; a night's refusal is there in the morning. Both boxes are the first
+      ;; page's alone.
       (when (eq vikix-office--page 'desks)
         (vikix-office--attention-box width chars owner)
-        (let ((releases (alist-get 'releases vikix-office--data)))
-          (cond (releases
+        (let* ((releases (alist-get 'releases vikix-office--data))
+               (ended (vikix-office--releases-ended)))
+          (cond ((or releases ended)
                  (let ((label-width (vikix-office--label-width
-                                     (mapcar (lambda (r) (vikix-office--one-line (alist-get 'topic r))) releases) 8)))
+                                     (mapcar (lambda (r) (vikix-office--one-line (alist-get 'topic r))) (append releases ended)) 8)))
                    (vikix-office--box-top width chars "Releases")
-                   (vikix-office--note width chars "The one whose turn it is first; the others wait for it. Seven steps each; how long is left comes from the tests' estimates.")
+                   (when releases
+                     (vikix-office--note width chars "The one whose turn it is first; the others wait for it. Seven steps each; how long is left comes from the tests' estimates."))
                    (dolist (r releases)
                      ;; Its step of the seven, what it does, since when, how long is left.
                      (vikix-office--field width chars label-width (vikix-office--one-line (alist-get 'topic r))
@@ -1146,6 +1161,15 @@ with point where the caller put it."
                          (vikix-office--table width chars '("Test" "State" "Time" "Estimate" "")
                                               (mapcar #'vikix-office--test-cells tests)
                                               (mapcar #'vikix-office--test-face tests)))))
+                   (when ended
+                     (vikix-office--note width chars (if releases "Ended in the last day, the latest first."
+                                                       "None under way. Ended in the last day, the latest first."))
+                     (dolist (r ended)
+                       (let ((log (alist-get 'log r)))
+                         (vikix-office--field width chars label-width (vikix-office--one-line (alist-get 'topic r))
+                                              (concat (vikix-office--one-line (alist-get 'line r))
+                                                      (if (member log '(nil "")) "" (concat " · " (vikix-office--one-line log))))
+                                              (if (equal (alist-get 'outcome r) "released") 'shadow 'vikix-office-asks)))))
                    (vikix-office--box-bottom width chars)))
                 ((eq (alist-get 'releases_kept vikix-office--data) t)
                  (insert (propertize "No release under way.\n\n" 'face 'shadow)))))

@@ -747,7 +747,7 @@ def plan_view(api, plan, note, now=None):
 
 def release_state(api, common, topic):
     """What the release of TOPIC says it is doing, from its note in the repository."""
-    for _, (t, state, *_) in api.read_notes(os.path.join(common, "vikix-release-queue"), 5):
+    for _, (t, state, *_) in api.read_notes(os.path.join(common, "vikix-release-queue"), 5, clear=False):
         if t == topic:
             return state
     return ""

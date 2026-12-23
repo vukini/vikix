@@ -22,7 +22,7 @@ def release_testing(folder):
     common = common_of(folder)
     if not common:
         return ""
-    for _, (topic, state, *_) in read_notes(os.path.join(common, "vikix-release-queue"), 5):
+    for _, (topic, state, *_) in read_notes(os.path.join(common, "vikix-release-queue"), 5, clear=False):
         if state.startswith("testing"):
             return topic
     return ""

@@ -162,10 +162,12 @@ def elsewhere(known, strict=False):
 
 
 # --- What holds an agent: a release's turn, a test slot ------------------------------------
-def read_notes(folder, lines):
+def read_notes(folder, lines, clear=True):
     """The notes in FOLDER, one a process (its pid the file's name, LINES
     lines in it): [(pid, lines)]. A note whose process is gone is nobody's
-    and is cleared away, as .claude/release --queue clears its own."""
+    and is cleared away; not a release's (CLEAR false), which the release
+    script clears itself, saying the release that stopped
+    (.git/vikix-release-ended)."""
     notes = []
     try:
         names = os.listdir(folder)
@@ -178,10 +180,11 @@ def read_notes(folder, lines):
         try:
             os.kill(int(name), 0)
         except ProcessLookupError:
-            try:
-                os.unlink(path)
-            except OSError:
-                pass
+            if clear:
+                try:
+                    os.unlink(path)
+                except OSError:
+                    pass
             continue
         except OSError:
             pass
@@ -233,7 +236,7 @@ def release_notes():
     three empty for a note of five lines (a release script from before)."""
     notes = []
     for common in known_repos():
-        notes += read_notes(os.path.join(common, "vikix-release-queue"), 8)
+        notes += read_notes(os.path.join(common, "vikix-release-queue"), 8, clear=False)
     return notes
 
 

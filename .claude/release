@@ -27,8 +27,12 @@
 #
 #   .claude/release --queue
 #       the releases under way, the one whose turn it is first: each one's
-#       topic, its step (step 4 of 7: testing, waiting for its turn) and
-#       since when, and its summary. Nothing is changed.
+#       topic, its step (step 4 of 7: testing, waiting for its turn), how
+#       long it has been at it (marked when that is long for the step) and
+#       since when, and its summary; then how the releases of the last day
+#       ended, the latest first: released, refused (nothing changed), failed
+#       (after main changed) or stopped (its process ended with no word),
+#       each with why and the tests' log. Nothing is changed.
 #
 # One release at a time: a second waits for the first (a lock in the
 # repository), so two sessions can't take the same number, and main can't
@@ -37,6 +41,12 @@
 # things stand. An empty release, tagged over a merge that had been
 # refused, happened twice by hand (0.71.142, 0.71.147).
 #
+# It never stalls or ends unsaid: one that waits says for whom (or that the
+# lock is held by no release at all, and by which process), and every end
+# is kept in the repository (.git/vikix-release-ended: when, the topic, how
+# it ended, at which step, why, the tests' log), for --queue and the Office
+# the morning after. One that isn't released is a notification as well.
+#
 # It never rewrites main, never pushes, never touches another topic.
 
 set -uo pipefail
@@ -44,7 +54,8 @@ set -uo pipefail
 # the worktree it may have been started from, this file with it.
 {
 say() { printf ':: %s\n' "$*"; }
-die() { printf 'xx %s\n' "$*" >&2; exit 1; }
+why='' outcome='' at_step=0 log=''   # how this release ends: see finish
+die() { why=$*; printf 'xx %s\n' "$*" >&2; exit 1; }
 
 tests=changed plain='' keep='' coauthor='' topic='' summary='' queue='' middle=''
 while [ $# -gt 0 ]; do
@@ -73,18 +84,65 @@ case $tests in changed|quick|full|none) ;; *) die "--tests is changed, quick, fu
 # for its turn: see steps below); the worktree the tests run in (so the
 # Office finds the run's plan, tests/run.sh's, and says how long is left).
 # A note whose process has ended is nobody's, and is cleared away here.
+# How each release ended is kept beside the notes' folder (not in it: an
+# older copy of this script clears what it finds there), a line an end,
+# tab-parted: when (epoch seconds), the topic, released | refused | failed |
+# stopped, the step it was at, why in a line, the tests' log, when it began
+# (- for one there is none of: tabs side by side read as one).
+# release_ended in lib/office.py reads the same lines; change one, change both.
+ended_note() {   # ended_note FILE TOPIC OUTCOME STEP WHY LOG BEGAN
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "$2" "$3" "$4" \
+    "$(printf '%s' "${5:--}" | tr '\t\n' '  ' | cut -c1-400)" "${6:--}" "${7:--}" >> "$1" 2>/dev/null || true
+}
+# A note whose process is gone (killed, the machine went down) is a release
+# that stopped without a word: it is said in its place, once (the note is
+# taken by renaming it, so two that clear at once write one line).
+clear_dead() {   # clear_dead NOTES-DIR
+  local f pid topic state since step taken
+  for f in "$1"/*; do
+    [ -f "$f" ] || continue
+    pid=${f##*/}
+    case $pid in *[!0-9]*) continue ;; esac
+    kill -0 "$pid" 2>/dev/null && continue
+    taken="$1/.gone-$pid-$$"
+    mv "$f" "$taken" 2>/dev/null || continue
+    step=''
+    { IFS= read -r topic; IFS= read -r state; IFS= read -r since; IFS= read -r _; IFS= read -r _; IFS= read -r _; IFS= read -r step; } < "$taken" || true
+    rm -f "$taken"
+    [ -n "${topic:-}" ] || continue
+    case ${step:-} in ''|*[!0-9]*) step=0 ;; esac
+    ended_note "$1/../vikix-release-ended" "$topic" stopped "$step" \
+      "its process ended with no word (killed, or the machine went down) while: ${state:-?}" '' "${since:-}"
+  done
+}
+span() {   # span SECONDS: 40 s, 12 min, 2 h 5 min
+  if [ "$1" -lt 60 ]; then printf '%s s' "$1"
+  elif [ "$1" -lt 3600 ]; then printf '%s min' $(($1 / 60))
+  else printf '%s h %s min' $(($1 / 3600)) $(($1 % 3600 / 60)); fi
+}
 notes_dir() { printf '%s/vikix-release-queue' "$(cd "$(dirname "$0")/.." && cd "$(git rev-parse --git-common-dir)" && pwd)"; }
 steps=7   # checking, looking at origin, onto main, testing, merging, version and tag, closing the desk
 show_queue() {
-  local dir f pid topic state since summary kind step rows
+  local dir f pid topic state since summary kind step rows at now long ended outcome why log
   dir=$(notes_dir) || die "this isn't a git repository"
+  clear_dead "$dir"
+  now=$(date +%s)
   rows=$(for f in "$dir"/*; do
     [ -f "$f" ] || continue
     pid=${f##*/}
-    kill -0 "$pid" 2>/dev/null || { rm -f "$f"; continue; }
-    step=''
-    { IFS= read -r topic; IFS= read -r state; IFS= read -r since; IFS= read -r kind; IFS= read -r summary; IFS= read -r _; IFS= read -r step; } < "$f" || true
+    kill -0 "$pid" 2>/dev/null || continue
+    step='' at=''
+    { IFS= read -r topic; IFS= read -r state; IFS= read -r since; IFS= read -r kind; IFS= read -r summary; IFS= read -r at; IFS= read -r step; } < "$f" || true
     case $step in [1-9]|[1-9][0-9]) state="step $step of $steps: $state" ;; esac
+    # How long at this step, and whether that is long for it: two hours of
+    # tests, an hour of waiting (it gives up then), a quarter of an hour of
+    # anything else (lib/office.py's
+    # RELEASE_LONG, which makes it a thing that needs you there).
+    case $at in ''|*[!0-9]*) ;; *)
+      state="$state, $(span $((now - at)))"
+      case $state in waiting*) long=3600 ;; *testing*) long=7200 ;; *) long=900 ;; esac
+      [ $((now - at)) -lt "$long" ] || state="$state: long for this step" ;;
+    esac
     # The one whose turn it is sorts first, then the waiting by when they came.
     case $state in waiting*) printf '1 %s' "$since" ;; *) printf '0 %s' "$since" ;; esac
     printf '\t%s\t%s\t%s\t%s\n' "$topic" "$state" "$(date -d "@$since" +%H:%M 2>/dev/null || echo '?')" "$summary${kind:+ ($kind)}"
@@ -96,6 +154,15 @@ show_queue() {
   else
     echo "No release is under way."
   fi
+  # How the last day's ended, the latest first: a night's refusal is here in the morning.
+  ended=$(tac "$dir/../vikix-release-ended" 2>/dev/null | while IFS=$'\t' read -r at topic outcome step why log _; do
+    case $at in ''|*[!0-9]*) continue ;; esac
+    [ $((now - at)) -le 86400 ] || break
+    [ "$log" != - ] || log=''
+    case $outcome in released) step='' ;; *) case $step in [1-9]) step=" at step $step of $steps" ;; *) step=' before its turn' ;; esac ;; esac
+    printf '  %-12s %s %s%s: %s%s\n' "$topic" "$outcome" "$(date -d "@$at" +%H:%M 2>/dev/null || echo '?')" "$step" "$why" "${log:+ ($log)}" | cut -c1-"${COLUMNS:-200}"
+  done)
+  [ -z "$ended" ] || printf 'Ended in the last day, the latest first:\n%s\n' "$ended"
 }
 if [ -n "$queue" ]; then
   [ -z "$topic" ] || die "--queue takes nothing more"
@@ -124,19 +191,80 @@ note_file="$common/vikix-release-queue/$$"
 came=$(date +%s)
 note() {   # note STEP STATE: what this release is doing now (STEP 0 to 7)
   mkdir -p "$common/vikix-release-queue" 2>/dev/null || return 0
+  at_step=$1
   printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n' "$topic" "$2" "$came" "${plain:+no version}" "$summary" "$(date +%s)" "$1" "$wt" > "$note_file.tmp" 2>/dev/null &&
     mv -f "$note_file.tmp" "$note_file" 2>/dev/null || true
 }
-trap 'rm -f "$note_file" "$note_file.tmp"' EXIT
+# However it ends, the end is kept (ended_note above): released; refused,
+# with nothing changed; failed, once main had changed (step 5 on); stopped,
+# when it ends with no word of its own (a signal, a closed terminal: bash
+# runs this for those too). One that isn't released is a notification as
+# well, since whoever started it may not be looking (an agent's turn ended,
+# the night).
+finish() {
+  rm -f "$note_file" "$note_file.tmp"
+  if [ -z "$outcome" ]; then
+    if [ -z "$why" ]; then outcome=stopped; why="ended with no word of its own (a signal, a closed terminal)"
+    elif [ "$at_step" -ge 5 ]; then outcome=failed
+    else outcome=refused; fi
+  fi
+  ended_note "$common/vikix-release-ended" "$topic" "$outcome" "$at_step" "$why" "$log" "$came"
+  # (VIKIX_SWANK_PORT is every test's mark: none from one, unless it names its stand-in.)
+  teller=${VIKIX_RELEASE_NOTIFY:-notify-send}
+  [ -z "${VIKIX_SWANK_PORT:-}" ] || [ -n "${VIKIX_RELEASE_NOTIFY:-}" ] || teller=''
+  [ "$outcome" = released ] || [ -z "$teller" ] || [ -z "${DISPLAY:-}" ] || ! command -v "$teller" >/dev/null 2>&1 ||
+    timeout 5 "$teller" -a Vikix "Release of $topic $outcome" "$(printf '%s' "$why" | cut -c1-300)" >/dev/null 2>&1 9>&- || true
+}
+trap finish EXIT
 
-# One at a time.
+# Who has the lock, in words: the release under way (a note with a step,
+# its process alive), or, when there is none, the processes that still have
+# the lock's file open and are no release: a program a test left behind
+# once held the queue so for everyone after (an Xvfb, 2026-10-08).
+ahead() {
+  local f pid topic state step left=''
+  for f in "$common/vikix-release-queue"/*; do
+    [ -f "$f" ] || continue
+    pid=${f##*/}
+    [ "$pid" != "$$" ] && kill -0 "$pid" 2>/dev/null || continue
+    step=''
+    { IFS= read -r topic; IFS= read -r state; IFS= read -r _; IFS= read -r _; IFS= read -r _; IFS= read -r _; IFS= read -r step; } < "$f" || true
+    case $step in [1-9]) printf '%s (step %s of %s: %s)' "$topic" "$step" "$steps" "$state"; return 0 ;; esac
+  done
+  while IFS= read -r f; do
+    pid=${f#/proc/}; pid=${pid%%/*}
+    [ "$pid" != "$$" ] && [ ! -e "$common/vikix-release-queue/$pid" ] || continue
+    case "$left" in *" $pid ("*) continue ;; esac
+    left="$left $pid ($(cat "/proc/$pid/comm" 2>/dev/null || echo '?'))"
+  done < <(find /proc/[0-9]*/fd -maxdepth 1 -lname "$(readlink -f "$common/vikix-release.lock")" 2>/dev/null)
+  printf 'a lock no release holds%s' "${left:+: left open by$left}"
+}
+
+# One at a time. A release that waits says for whom, and says it again each
+# minute as it changes (the note's words start with "waiting", which is how
+# --queue and the Office know it waits).
 exec 9>"$common/vikix-release.lock" || die "the lock can't be made"
 if ! flock -n 9; then
-  note 0 "waiting for its turn"
-  say "another session is releasing: waiting for it (.claude/release --queue shows the queue)"
-  flock -w 3600 9 || die "waited an hour for the other release; nothing done"
+  for_whom=$(ahead)
+  case $for_whom in 'a lock'*) note 0 "waiting for $for_whom" ;; *) note 0 "waiting for its turn" ;; esac
+  say "waiting for $for_whom (.claude/release --queue shows the queue)"
+  waited=0
+  until flock -w 60 9; do
+    waited=$((waited + 60))
+    now_for=$(ahead)
+    [ "$waited" -lt 3600 ] || die "waited an hour for $now_for; nothing done"
+    [ "$now_for" = "$for_whom" ] || { for_whom=$now_for; say "waiting for $for_whom"; }
+    case $for_whom in 'a lock'*) note 0 "waiting for $for_whom" ;; *) note 0 "waiting for its turn" ;; esac
+  done
 fi
 note 1 "checking"
+# Its turn: the notes of releases that died are said and cleared, and the
+# ends kept are the last few hundred.
+clear_dead "$common/vikix-release-queue"
+if [ "$(wc -l < "$common/vikix-release-ended" 2>/dev/null || echo 0)" -gt 400 ]; then
+  tail -n 200 "$common/vikix-release-ended" > "$common/vikix-release-ended.tmp" 2>/dev/null &&
+    mv -f "$common/vikix-release-ended.tmp" "$common/vikix-release-ended" 2>/dev/null || true
+fi
 
 [ "$(git -C "$main" symbolic-ref -q --short HEAD)" = main ] || die "the main folder ($main) isn't on main"
 [ -z "$(git -C "$main" status --porcelain)" ] || die "the main folder ($main) has changes of its own: it is for merging only. Nothing done"
@@ -294,8 +422,10 @@ fi
 
 if [ -z "$plain" ]; then
   say "Vikix $new is released on main: $summary"
+  outcome=released why="Vikix $new: $summary"
 else
   say "$topic is on main, with no new version"
+  outcome=released why="on main, with no new version${summary:+: $summary}"
 fi
 # A release may unblock a dependent task. The event tick obeys auto=off.
 if [ -f "$main/lib/scheduler.py" ]; then
